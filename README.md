@@ -9,7 +9,7 @@ O'quv markazi uchun tizim: NFC orqali davomat, ota-onaga Telegram xabari, baza v
 | Baza: jadvallar, funksiyalar, xavfsizlik (RLS) | `supabase/migrations/0001_mvp.sql` | Yozildi, lokal Postgres'da 48/48 test o'tdi. Supabase'da hali ishga tushirilmagan |
 | Telegram bot (ota-ona uchun) | `bot/` | Yozildi, soxta (mock) muhitda 32/32 test o'tdi. Haqiqiy Telegram/Supabase bilan sinalmagan |
 | ESP32 + RC522 NFC | `esp32/meta7_nfc/` | Yozildi, kompilyatsiya qilinmagan |
-| Flutter ilova (veb + Android) | `app/` | Hali boshlanmagan (2-bosqich) |
+| Flutter ilova (veb + Android) | `app/` | Yozildi: ro'yxatdan o'tish, kirish, qurilmaga bog'lash, rol bo'yicha bosh ekran. Hali kompilyatsiya qilinmagan (noutbukda Flutter kerak) |
 | Gemini AI, jadval, baholar, rag'bat | — | 2-bosqich |
 
 To'liq reja: [docs/REJA.md](docs/REJA.md).
@@ -17,6 +17,15 @@ To'liq reja: [docs/REJA.md](docs/REJA.md).
 ## Papka tuzilishi
 
 ```
+app/                      Flutter ilova (Android + veb)
+  lib/main.dart           kirish nuqtasi, AuthGate (kirgan/kirmagan bo'yicha ekran)
+  lib/config.dart         SUPABASE_URL va SUPABASE_ANON_KEY (--dart-define orqali)
+  lib/device.dart         1 qurilma = 1 hisob (qurilma raqami + bind_device)
+  lib/errors.dart         xato xabarlari o'zbekcha
+  lib/format.dart         vaqt va rol nomlari
+  lib/screens/            login_screen, register_screen, home_screen
+  run.ps1                 ilovani app\.env dagi kalitlar bilan ishga tushirish
+  .env.example            namuna (app\.env git ga tushmaydi)
 bot/                      Telegram bot (Python, aiogram)
   config.py               sozlamalarni muhitdan / bot/.env dan o'qish
   db.py                   Supabase REST mijoz
@@ -44,8 +53,9 @@ Rollar: `owner` (ega) — hamma narsa; `admin` (direktor) — faqat o'z markazi;
 ### 1. Supabase
 
 1. supabase.com da yangi loyiha oching.
-2. SQL Editor ga `supabase/migrations/0001_mvp.sql` matnini qo'ying va Run qiling.
+2. SQL Editor ga `supabase/migrations/0001_mvp.sql` ni, keyin `supabase/migrations/0002_service_role_grants.sql` ni qo'ying va Run qiling.
 3. Project Settings -> API dan `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` ni oling.
+4. Sinov uchun `supabase/seed_test.sql` ni SQL Editor da Run qiling (test markaz, guruh, o'quvchi `M7-0001`, karta `A1B2C3D4`, qurilma kaliti `test-device-key`).
 
 ### 2. Bot
 
@@ -78,8 +88,31 @@ bot/.venv/bin/python tools/bot_mock_test.py
 `WIFI_SSID`, `WIFI_PASS`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `DEVICE_KEY`.
 `DEVICE_KEY` ni bazada `create_device(...)` funksiyasi orqali yaratasiz (kalit faqat hash sifatida saqlanadi).
 
-### 5. Keyingi qadamlar
+### 5. Flutter ilova (Android + veb)
 
-- Supabase'da migratsiyani ishga tushirib, botni haqiqiy muhitda sinash.
-- Flutter ilova skeleti: kirish, rolga qarab ekran, davomat ro'yxati, qurilmani `bind_device` bilan bog'lash.
+Noutbukda bir marta:
+
+1. Flutter SDK ni o'rnating: https://docs.flutter.dev/get-started/install/windows
+   - ZIP ni yuklab, masalan `C:\flutter` ga chiqaring.
+   - `C:\flutter\bin` ni Path ga qo'shing.
+   - PowerShell ni qayta ochib: `flutter --version` va `flutter doctor`.
+   - Veb uchun Chrome kerak (o'rnatilgan). Android uchun Android Studio kerak.
+2. `app\` ichida platforma papkalarini yarating:
+   `cd app` -> `flutter create . --platforms=android,web --project-name meta7_app --org com.meta7`
+3. `Copy-Item .env.example .env` qilib, `app\.env` ga `SUPABASE_ANON_KEY` ni yozing
+   (Supabase -> Project Settings -> API -> anon / publishable key). Bu fayl git ga tushmaydi.
+4. `flutter pub get`
+5. Ishga tushirish:
+   - Veb (Chrome): `.\run.ps1`
+   - Android (ulangan telefon/emulyator): `.\run.ps1 -Device android`
+
+Muhim: Supabase -> Authentication -> Providers -> Email da "Confirm email" ni o'chirsangiz, ro'yxatdan o'tgach darhol kirasiz. Yoqilgan bo'lsa, ilova "Emailga havola yuborildi" deb aytadi.
+
+Birinchi ro'yxatdan o'tgan hisob avtomatik `owner` (ega) bo'ladi va ilova markaz nomini so'raydi. Keyingi hisoblar `student` (o'quvchi) bo'lib yaratiladi; rol va markazni SQL Editor orqali ega belgilaydi:
+`update public.profiles set role = 'admin', center_id = '<markaz uuid>' where full_name = '<ism>';`
+
+### 6. Keyingi qadamlar
+
+- Flutter ilovani noutbukda ishga tushirib sinash.
+- Ega/direktor uchun o'quvchi, guruh, qurilma qo'shish ekranlari.
 - 2-bosqich: Gemini AI yordamchi, jadval, baholar, rag'bat/jarima, onlayn darslar.
