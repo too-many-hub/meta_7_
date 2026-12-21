@@ -25,6 +25,7 @@ app/                      Flutter ilova (Android + veb)
   lib/format.dart         vaqt va rol nomlari
   lib/screens/            login_screen, register_screen, home_screen
   run.ps1                 ilovani app\.env dagi kalitlar bilan ishga tushirish
+  build_web.ps1           sayt (veb) fayllarini yig'ish (app\build\web)
   .env.example            namuna (app\.env git ga tushmaydi)
 bot/                      Telegram bot (Python, aiogram)
   config.py               sozlamalarni muhitdan / bot/.env dan o'qish
@@ -111,7 +112,26 @@ Muhim: Supabase -> Authentication -> Providers -> Email da "Confirm email" ni o'
 Birinchi ro'yxatdan o'tgan hisob avtomatik `owner` (ega) bo'ladi va ilova markaz nomini so'raydi. Keyingi hisoblar `student` (o'quvchi) bo'lib yaratiladi; rol va markazni SQL Editor orqali ega belgilaydi:
 `update public.profiles set role = 'admin', center_id = '<markaz uuid>' where full_name = '<ism>';`
 
-### 6. Keyingi qadamlar
+### 6. Ilovani internetga joylashtirish (telefonda ochish uchun)
+
+1. Noutbukda `app\` ichida: `.\build_web.ps1`
+   Natija: `app\build\web` papkasi (sayt fayllari).
+2. Brauzerda https://app.netlify.com/drop ni oching va bepul hisob bilan kiring.
+3. `app\build\web` papkasini o'sha sahifaga drag-and-drop qiling.
+4. Netlify havola beradi, masalan `https://meta7-xxxx.netlify.app`.
+5. Supabase -> Authentication -> URL Configuration -> Site URL ga shu havolani yozib Save qiling.
+   Shunda email tasdiqlash havolasi shu saytga qaytaradi.
+
+Telefonda: havolani oching (iPhone: Safari, Android: Chrome).
+iPhone'da Share -> Add to Home Screen qilsa, ilova kabi ishlaydi.
+
+Kod o'zgarganda: `.\build_web.ps1` ni qayta ishga tushirib, Netlify'da `build\web` ni
+"Deploys -> Drag and drop" orqali yana yuklang.
+
+Eslatma: saytga faqat `SUPABASE_ANON_KEY` tushadi (u ommaviy kalit, bazani RLS himoya qiladi).
+`SUPABASE_SERVICE_ROLE_KEY` ilovaga hech qachon qo'yilmaydi.
+
+### 7. Keyingi qadamlar
 
 - Flutter ilovani noutbukda ishga tushirib sinash.
 - Ega/direktor uchun o'quvchi, guruh, qurilma qo'shish ekranlari.
