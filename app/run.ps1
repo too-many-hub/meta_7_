@@ -1,7 +1,8 @@
 # app/run.ps1 - ilovani app\.env dagi kalitlar bilan ishga tushirish
 # Ishlatish:  .\run.ps1              (Chrome, veb)
-#             .\run.ps1 -Device android   (ulangan Android telefon/emulyator)
-param([string]$Device = "chrome")
+#             .\run.ps1 -Device web-server   (brauzerda ochish uchun)
+#             .\run.ps1 -Device android      (ulangan Android telefon/emulyator)
+param([string]$Device = "chrome", [int]$WebPort = 53308)
 
 $ErrorActionPreference = "Stop"
 $envPath = Join-Path $PSScriptRoot ".env"
@@ -24,6 +25,9 @@ if (-not $url -or -not $key) {
 Set-Location $PSScriptRoot
 if ($Device -eq "android") {
   flutter run --dart-define=SUPABASE_URL=$url --dart-define=SUPABASE_ANON_KEY=$key
+} elseif ($Device -eq "web-server" -or $Device -eq "chrome" -or $Device -eq "edge") {
+  # Veb uchun port doim bir xil: aks holda brauzer "boshqa qurilma" deb hisoblaydi.
+  flutter run -d $Device --web-port $WebPort --dart-define=SUPABASE_URL=$url --dart-define=SUPABASE_ANON_KEY=$key
 } else {
   flutter run -d $Device --dart-define=SUPABASE_URL=$url --dart-define=SUPABASE_ANON_KEY=$key
 }
