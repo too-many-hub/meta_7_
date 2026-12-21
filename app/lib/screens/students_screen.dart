@@ -383,6 +383,7 @@ class _StudentFormDialogState extends State<_StudentFormDialog> {
   late Set<String> _selectedGroups;
   bool _saving = false;
   String? _error;
+  List<String> _recentCards = [];
 
   @override
   void initState() {
@@ -405,6 +406,35 @@ class _StudentFormDialogState extends State<_StudentFormDialog> {
           _selectedGroups.add(link["groups"]["id"].toString());
         }
       }
+    }
+    _loadRecentCards();
+  }
+
+  /// Turniketda oxirgi 30 daqiqada o'qilgan, hali o'quvchiga biriktirilmagan kartalar.
+  Future<void> _loadRecentCards() async {
+    try {
+      final rows = await Supabase.instance.client
+          .from("unknown_scans")
+          .select("uid, scanned_at")
+          .eq("center_id", widget.centerId)
+          .order("scanned_at", ascending: false)
+          .limit(30);
+      final now = DateTime.now();
+      final seen = <String>{};
+      final list = <String>[];
+      for (final r in rows) {
+        final uid = (r["uid"] ?? "").toString().trim().toUpperCase();
+        if (uid.isEmpty || seen.contains(uid)) continue;
+        final t = DateTime.tryParse((r["scanned_at"] ?? "").toString())?.toLocal();
+        if (t != null && now.difference(t).inMinutes > 30) continue;
+        seen.add(uid);
+        list.add(uid);
+        if (list.length >= 4) break;
+      }
+      if (!mounted) return;
+      setState(() => _recentCards = list);
+    } catch (_) {
+      // Karta ro'yxatini olmasa ham forma ishlayveradi.
     }
   }
 
@@ -510,10 +540,27 @@ class _StudentFormDialogState extends State<_StudentFormDialog> {
                   controller: _nfc,
                   textCapitalization: TextCapitalization.characters,
                   decoration: const InputDecoration(
-                    labelText: "NFC karta UID (ixtiyoriy)",
+                    labelText: "Breloq (NFC karta) UID",
                     hintText: "Masalan: A1B2C3D4",
+                    helperText:
+                        "Yangi breloqni turniketda 1 marta o'qitib, pastda chiqadigan 'Yangi karta' dan tanlang yoki UID ni qo'lda yozing.",
+                    helperMaxLines: 3,
                   ),
                 ),
+                if (_recentCards.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: _recentCards.map((uid) {
+                      return ActionChip(
+                        avatar: const Icon(Icons.nfc, size: 16),
+                        label: Text("Yangi karta: $uid"),
+                        onPressed: () => setState(() => _nfc.text = uid),
+                      );
+                    }).toList(),
+                  ),
+                ],
                 const SizedBox(height: 12),
                 TextFormField(
                   controller: _parentName,
