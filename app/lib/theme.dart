@@ -1,44 +1,73 @@
 import "dart:math" as math;
 
 import "package:flutter/material.dart";
+import "package:shared_preferences/shared_preferences.dart";
+
+enum MotifKind { snow, stars, petals }
 
 /// Mavsum yoki tadbir mavzusi (ranglar, fon, belgi).
 ///
+/// Foydalanuvchi ilovadagi "Tashqi ko'rinish" bo'limidan mavzuni o'zi tanlaydi.
 /// Yangi mavzu qo'shish uchun [AppThemes] ichida yangi `SeasonTheme` yarating
-/// va [AppThemes.current] ni shu mavzuga o'zgartiring. Boshqa kod o'zgarmaydi.
+/// va [AppThemes.all] ro'yxatiga qo'shing. Boshqa kod o'zgarmaydi.
 class SeasonTheme {
   const SeasonTheme({
     required this.id,
     required this.name,
+    required this.badge,
     required this.seed,
     required this.accent,
     required this.backgroundTop,
     required this.backgroundBottom,
     required this.emblem,
     required this.motifColors,
+    this.motif = MotifKind.petals,
   });
 
   final String id;
   final String name;
+  final String badge;
   final Color seed;
   final Color accent;
   final Color backgroundTop;
   final Color backgroundBottom;
   final IconData emblem;
   final List<Color> motifColors;
+  final MotifKind motif;
 }
 
 class AppThemes {
   const AppThemes._();
 
+  /// Yangi yil (bayram shukuhi): oltin yulduzchalar va rangli konfetti.
+  static const SeasonTheme newyear = SeasonTheme(
+    id: "newyear",
+    name: "Yangi yil",
+    badge: "Yangi yil shukuhi",
+    seed: Color(0xFF1E3A8A),
+    accent: Color(0xFFD4A017),
+    backgroundTop: Color(0xFFEAF1FF),
+    backgroundBottom: Color(0xFFFFF7E6),
+    emblem: Icons.celebration,
+    motif: MotifKind.stars,
+    motifColors: [
+      Color(0xFFF59E0B),
+      Color(0xFFEF4444),
+      Color(0xFFFBBF24),
+      Color(0xFF60A5FA),
+    ],
+  );
+
   static const SeasonTheme winter = SeasonTheme(
     id: "winter",
     name: "Qish",
+    badge: "Qish mavsumi",
     seed: Color(0xFF1D4ED8),
     accent: Color(0xFF0284C7),
     backgroundTop: Color(0xFFE3F1FF),
     backgroundBottom: Color(0xFFF8FCFF),
     emblem: Icons.ac_unit,
+    motif: MotifKind.snow,
     motifColors: [
       Color(0xFF60A5FA),
       Color(0xFF7DD3FC),
@@ -50,6 +79,7 @@ class AppThemes {
   static const SeasonTheme spring = SeasonTheme(
     id: "spring",
     name: "Bahor",
+    badge: "Bahor mavsumi",
     seed: Color(0xFF16A34A),
     accent: Color(0xFF22C55E),
     backgroundTop: Color(0xFFEAFBF0),
@@ -65,6 +95,7 @@ class AppThemes {
   static const SeasonTheme summer = SeasonTheme(
     id: "summer",
     name: "Yoz",
+    badge: "Yoz mavsumi",
     seed: Color(0xFF0D9488),
     accent: Color(0xFFF59E0B),
     backgroundTop: Color(0xFFE6FAF8),
@@ -80,6 +111,7 @@ class AppThemes {
   static const SeasonTheme autumn = SeasonTheme(
     id: "autumn",
     name: "Kuz",
+    badge: "Kuz mavsumi",
     seed: Color(0xFFC2410C),
     accent: Color(0xFFF97316),
     backgroundTop: Color(0xFFFFF1E6),
@@ -92,15 +124,17 @@ class AppThemes {
     ],
   );
 
-  /// Tadbir mavzusi (masalan, yangi yil, bitiruv). Nusxa olib ranglarini o'zgartiring.
+  /// Tadbir mavzusi (masalan, bitiruv, marafon).
   static const SeasonTheme event = SeasonTheme(
     id: "event",
     name: "Tadbir",
+    badge: "Tadbir",
     seed: Color(0xFF7C3AED),
     accent: Color(0xFFF59E0B),
     backgroundTop: Color(0xFFF3EDFF),
     backgroundBottom: Color(0xFFFFFBF0),
-    emblem: Icons.celebration_outlined,
+    emblem: Icons.auto_awesome,
+    motif: MotifKind.stars,
     motifColors: [
       Color(0xFFC4B5FD),
       Color(0xFFFDE68A),
@@ -108,8 +142,52 @@ class AppThemes {
     ],
   );
 
-  /// Hozirgi mavzu. Mavsum yoki tadbirni almashtirish uchun faqat shu qatorni o'zgartiring.
-  static const SeasonTheme current = winter;
+  /// Tanlash mumkin bo'lgan barcha mavzular.
+  static const List<SeasonTheme> all = [
+    newyear,
+    winter,
+    spring,
+    summer,
+    autumn,
+    event,
+  ];
+
+  static const String _prefsKey = "theme_id";
+
+  /// Joriy mavzu. O'zgarganda MaterialApp avtomatik yangilanadi.
+  static final ValueNotifier<SeasonTheme> notifier =
+      ValueNotifier<SeasonTheme>(newyear);
+
+  static SeasonTheme get current => notifier.value;
+
+  static SeasonTheme byId(String? id) {
+    for (final t in all) {
+      if (t.id == id) return t;
+    }
+    return newyear;
+  }
+
+  /// Saqlangan mavzuni yuklash (ilova boshlanganda bir marta).
+  static Future<void> loadSaved() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      notifier.value = byId(prefs.getString(_prefsKey));
+    } catch (_) {
+      notifier.value = newyear;
+    }
+  }
+
+  /// Mavzuni tanlash va eslab qolish.
+  static Future<void> choose(String id) async {
+    final t = byId(id);
+    notifier.value = t;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(_prefsKey, t.id);
+    } catch (_) {
+      // Eslab qolib bo'lmasa ham, joriy sessiyada ishlaydi.
+    }
+  }
 
   static ThemeData light() {
     final t = current;
@@ -179,7 +257,7 @@ class AppThemes {
   }
 }
 
-/// Barcha ekranlar foni: mavzu gradienti va naqshlari (qishda qor uchqunlari).
+/// Barcha ekranlar foni: mavzu gradienti va naqshlari (qishda qor, bayramda yulduz).
 class SeasonBackground extends StatelessWidget {
   const SeasonBackground({super.key, required this.child});
 
@@ -187,51 +265,59 @@ class SeasonBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = AppThemes.current;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [t.backgroundTop, t.backgroundBottom],
-        ),
-      ),
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          IgnorePointer(child: CustomPaint(painter: _MotifPainter(theme: t))),
-          child,
-        ],
-      ),
+    return ValueListenableBuilder<SeasonTheme>(
+      valueListenable: AppThemes.notifier,
+      builder: (context, t, _) {
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [t.backgroundTop, t.backgroundBottom],
+            ),
+          ),
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              IgnorePointer(child: CustomPaint(painter: _MotifPainter(theme: t))),
+              child,
+            ],
+          ),
+        );
+      },
     );
   }
 }
 
-/// Kichik mavsum belgisi (masalan, "Qish mavsumi").
+/// Kichik mavsum belgisi (masalan, "Yangi yil shukuhi").
 class SeasonBadge extends StatelessWidget {
   const SeasonBadge({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final t = AppThemes.current;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.8),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: t.accent.withValues(alpha: 0.25)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(t.emblem, size: 14, color: t.accent),
-          const SizedBox(width: 4),
-          Text(
-            "${t.name} mavsumi",
-            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: t.seed),
+    return ValueListenableBuilder<SeasonTheme>(
+      valueListenable: AppThemes.notifier,
+      builder: (context, t, _) {
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.8),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: t.accent.withValues(alpha: 0.25)),
           ),
-        ],
-      ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(t.emblem, size: 14, color: t.accent),
+              const SizedBox(width: 4),
+              Text(
+                t.badge,
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: t.seed),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
@@ -254,16 +340,34 @@ class _MotifPainter extends CustomPainter {
       final radius = 4 + rnd.nextDouble() * 9;
       final base = theme.motifColors[i % theme.motifColors.length];
       final color = base.withValues(alpha: 0.18 + rnd.nextDouble() * 0.22);
-      if (theme.id == "winter") {
-        _snowflake(canvas, center, radius, color);
-      } else {
-        canvas.drawCircle(
-          center,
-          radius,
-          Paint()..color = color.withValues(alpha: 0.3),
-        );
+      switch (theme.motif) {
+        case MotifKind.snow:
+          _snowflake(canvas, center, radius, color);
+        case MotifKind.stars:
+          _sparkle(canvas, center, radius, color);
+          if (i % 3 == 0) {
+            canvas.drawCircle(center, radius * 0.28, Paint()..color = color.withValues(alpha: 0.3));
+          }
+        case MotifKind.petals:
+          canvas.drawCircle(
+            center,
+            radius,
+            Paint()..color = color.withValues(alpha: 0.3),
+          );
       }
     }
+  }
+
+  void _sparkle(Canvas canvas, Offset c, double r, Color color) {
+    final paint = Paint()..color = color;
+    final path = Path()
+      ..moveTo(c.dx, c.dy - r)
+      ..quadraticBezierTo(c.dx + r * 0.18, c.dy - r * 0.18, c.dx + r, c.dy)
+      ..quadraticBezierTo(c.dx + r * 0.18, c.dy + r * 0.18, c.dx, c.dy + r)
+      ..quadraticBezierTo(c.dx - r * 0.18, c.dy + r * 0.18, c.dx - r, c.dy)
+      ..quadraticBezierTo(c.dx - r * 0.18, c.dy - r * 0.18, c.dx, c.dy - r)
+      ..close();
+    canvas.drawPath(path, paint);
   }
 
   void _snowflake(Canvas canvas, Offset c, double r, Color color) {

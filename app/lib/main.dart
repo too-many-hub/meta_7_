@@ -14,6 +14,7 @@ Future<void> main() async {
     runApp(const _MissingConfigApp());
     return;
   }
+  await AppThemes.loadSaved();
   await Supabase.initialize(
     url: AppConfig.supabaseUrl,
     anonKey: AppConfig.supabaseAnonKey,
@@ -26,11 +27,16 @@ class Meta7App extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: AppConfig.appName,
-      debugShowCheckedModeBanner: false,
-      theme: AppThemes.light(),
-      home: const AuthGate(),
+    return ValueListenableBuilder<SeasonTheme>(
+      valueListenable: AppThemes.notifier,
+      builder: (context, theme, _) {
+        return MaterialApp(
+          title: AppConfig.appName,
+          debugShowCheckedModeBanner: false,
+          theme: AppThemes.light(),
+          home: const AuthGate(),
+        );
+      },
     );
   }
 }
