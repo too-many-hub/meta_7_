@@ -323,7 +323,7 @@ class _HomeworkCard extends StatelessWidget {
                 Text("Hali javob yo'q.", style: theme.textTheme.bodySmall)
               else ...[
                 Text(
-                  "Javoblar: ${submissions.length + submissions.where((s) => s["status"] == "checked").length} ta",
+                  "Javoblar: ${submissions.length} ta · Tekshirilgan: ${submissions.where((s) => s["status"] == "checked").length} ta",
                   style: theme.textTheme.bodySmall,
                 ),
                 const SizedBox(height: 6),
