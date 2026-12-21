@@ -5,14 +5,15 @@ import httpx
 class DB:
     def __init__(self, url: str, service_key: str) -> None:
         self.base = f"{url.rstrip('/')}/rest/v1"
-        self.client = httpx.AsyncClient(
-            headers={
-                "apikey": service_key,
-                "Authorization": f"Bearer {service_key}",
-                "Content-Type": "application/json",
-            },
-            timeout=15.0,
-        )
+        headers = {
+            "apikey": service_key,
+            "Content-Type": "application/json",
+        }
+        # Yangi sb_secret_... kalitlari JWT emas: ularni faqat apikey sarlavhasida yuborish kerak.
+        # Eski service_role JWT kaliti uchun Authorization ham qo'shiladi.
+        if service_key.count(".") == 2:
+            headers["Authorization"] = f"Bearer {service_key}"
+        self.client = httpx.AsyncClient(headers=headers, timeout=15.0)
 
     async def get(self, table: str, params: dict | None = None) -> list:
         r = await self.client.get(f"{self.base}/{table}", params=params or {})
