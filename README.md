@@ -9,8 +9,9 @@ O'quv markazi uchun tizim: NFC orqali davomat, ota-onaga Telegram xabari, baza v
 | Baza: jadvallar, funksiyalar, xavfsizlik (RLS) | `supabase/migrations/0001_mvp.sql` | Yozildi, lokal Postgres'da 48/48 test o'tdi. Supabase'da hali ishga tushirilmagan |
 | Telegram bot (ota-ona uchun) | `bot/` | Yozildi, soxta (mock) muhitda 32/32 test o'tdi. Haqiqiy Telegram/Supabase bilan sinalmagan |
 | ESP32 + RC522 NFC | `esp32/meta7_nfc/` | Yozildi, kompilyatsiya qilinmagan |
-| Flutter ilova (veb + Android) | `app/` | Yozildi: ro'yxatdan o'tish, kirish, qurilmaga bog'lash, rol bo'yicha bosh ekran. Hali kompilyatsiya qilinmagan (noutbukda Flutter kerak) |
-| Gemini AI, jadval, baholar, rag'bat | — | 2-bosqich |
+| Flutter ilova (veb + Android) | `app/` | Ro'yxatdan o'tish, kirish, qurilmaga bog'lash, rol bo'yicha bosh ekran. Ega/direktor uchun: boshqaruv paneli (jonli davomat), o'quvchi, guruh, qurilma va e'lon qo'shish/tahrirlash/o'chirish. Qishki mavsum dizayni |
+| 2-bosqich poydevori | `supabase/migrations/0004_full_schema.sql` | Jadval, sessiya, baho, rag'bat/jarima, ticket, onlayn dars, AI chat, audit log jadvallari va RLS; o'qituvchi filtri; realtime |
+| Gemini AI, jadval, baholar, rag'bat ekranlari | — | 2-bosqich (keyingi qadam) |
 
 To'liq reja: [docs/REJA.md](docs/REJA.md).
 
@@ -23,9 +24,10 @@ app/                      Flutter ilova (Android + veb)
   lib/device.dart         1 qurilma = 1 hisob (qurilma raqami + bind_device)
   lib/errors.dart         xato xabarlari o'zbekcha
   lib/format.dart         vaqt va rol nomlari
-  lib/screens/            login_screen, register_screen, home_screen
+  lib/theme.dart          mavsum/tadbir mavzulari (qish, bahor, yoz, kuz, tadbir) va fon
+  lib/widgets/            umumiy kichik vidjetlar (davomat qatori, xato/qayta urinish)
+  lib/screens/            login, register, home (menyu), dashboard, students, groups, devices, events
   run.ps1                 ilovani app\.env dagi kalitlar bilan ishga tushirish
-  build_web.ps1           sayt (veb) fayllarini yig'ish (app\build\web)
   .env.example            namuna (app\.env git ga tushmaydi)
 bot/                      Telegram bot (Python, aiogram)
   config.py               sozlamalarni muhitdan / bot/.env dan o'qish
@@ -54,7 +56,9 @@ Rollar: `owner` (ega) — hamma narsa; `admin` (direktor) — faqat o'z markazi;
 ### 1. Supabase
 
 1. supabase.com da yangi loyiha oching.
-2. SQL Editor ga `supabase/migrations/0001_mvp.sql` ni, keyin `supabase/migrations/0002_service_role_grants.sql` ni qo'ying va Run qiling.
+2. SQL Editor ga quyidagilarni shu tartibda qo'yib Run qiling:
+   `supabase/migrations/0001_mvp.sql`, `0002_service_role_grants.sql`,
+   `0003_authenticated_grants.sql`, `0004_full_schema.sql`.
 3. Project Settings -> API dan `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` ni oling.
 4. Sinov uchun `supabase/seed_test.sql` ni SQL Editor da Run qiling (test markaz, guruh, o'quvchi `M7-0001`, karta `A1B2C3D4`, qurilma kaliti `test-device-key`).
 
@@ -126,13 +130,29 @@ Telefonda: havolani oching (iPhone: Safari, Android: Chrome).
 iPhone'da Share -> Add to Home Screen qilsa, ilova kabi ishlaydi.
 
 Kod o'zgarganda: `.\build_web.ps1` ni qayta ishga tushirib, Netlify'da `build\web` ni
-"Deploys -> Drag and drop" orqali yana yuklang.
+"Deploys -> Drag and drop" orqali yana yuklang. Foydalanuvchilar saytni yangilaganda
+yangi versiyani oladi (Android ilova Play Market orqali yangilanadi).
+
+### 6.1. Mavsumiy va tadbir dizayni
+
+Butun ko'rinish `app/lib/theme.dart` faylida boshqariladi. Hozir `Qish` mavzusi yoqilgan.
+Mavzular: `winter`, `spring`, `summer`, `autumn` va `event` (tadbir uchun).
+Almashtirish uchun `AppThemes.current` qatorini o'zgartiring, masalan:
+
+```dart
+static const SeasonTheme current = AppThemes.spring;
+```
+
+Yangi mavzu qo'shish: `AppThemes` ichida yangi `SeasonTheme` yozib, `current` ga qo'ying.
+Ekranlar va komponentlar avtomatik yangi rang va fonni oladi.
+Qayta yuklash uchun `.\build_web.ps1` va Netlify Drop.
 
 Eslatma: saytga faqat `SUPABASE_ANON_KEY` tushadi (u ommaviy kalit, bazani RLS himoya qiladi).
 `SUPABASE_SERVICE_ROLE_KEY` ilovaga hech qachon qo'yilmaydi.
 
 ### 7. Keyingi qadamlar
 
-- Flutter ilovani noutbukda ishga tushirib sinash.
-- Ega/direktor uchun o'quvchi, guruh, qurilma qo'shish ekranlari.
-- 2-bosqich: Gemini AI yordamchi, jadval, baholar, rag'bat/jarima, onlayn darslar.
+- Noutbukda `0004_full_schema.sql` ni Supabase SQL Editor da Run qilish, keyin ilovani qayta ishga tushirib sinash.
+- 2-bosqich ekranlari: dars jadvali, baholar, rag'bat/jarima, ticket, onlayn darslar, AI yordamchi.
+- AI yordamchi (Gemini) va o'qituvchi bilan chat.
+- Oxirida: to'liq sinov va Netlify'ga joylashtirish.
