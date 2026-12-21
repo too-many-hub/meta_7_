@@ -5,7 +5,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { PGlite } = require('@electric-sql/pglite');
 
-const MIGRATION = path.join(__dirname, '..', '..', 'supabase', 'migrations', '0001_mvp.sql');
+const MIGRATIONS_DIR = path.join(__dirname, '..', '..', 'supabase', 'migrations');
 
 let passed = 0;
 let failed = 0;
@@ -38,11 +38,17 @@ const uid = () => crypto.randomUUID();
     $$;
     create role anon nologin;
     create role authenticated nologin;
+    create role service_role nologin;
     grant usage on schema public, auth to anon, authenticated;
     grant execute on function auth.uid() to anon, authenticated;
   `);
 
-  await db.exec(fs.readFileSync(MIGRATION, 'utf8'));
+  // Barcha migratsiyalar tartib bo'yicha: 0001, 0002, 0003, 0004 ...
+  const migrations = fs.readdirSync(MIGRATIONS_DIR).filter((f) => f.endsWith('.sql')).sort();
+  for (const file of migrations) {
+    await db.exec(fs.readFileSync(path.join(MIGRATIONS_DIR, file), 'utf8'));
+  }
+  console.log('Migratsiyalar:', migrations.join(', '));
 
   // Supabase dagi kabi jadval huquqlari
   await db.exec(`
@@ -186,6 +192,92 @@ const uid = () => crypto.randomUUID();
   check("admin o'z ismini o'zgartira oladi", (await db.query('select full_name from profiles where id=$1', [admin1])).rows[0].full_name === 'Admin Yangi');
   await qAs(stuA, 'authenticated', "select public.update_my_profile('Ali Valiyev', '+998901112233')");
   check("o'quvchi o'z telefonini yangilaydi", (await db.query('select phone from profiles where id=$1', [stuA])).rows[0].phone === '+998901112233');
+
+  console.log("\n[8] O'qituvchi filtri: faqat o'z guruhi va o'quvchilari");
+  const g2 = (await qAs(admin1, 'authenticated', "insert into groups(center_id,name,room) values ($1,'Fizika-1','202') returning id", [c1])).rows[0].id;
+  const sD = (await qAs(admin1, 'authenticated', "insert into students(center_id,full_name,student_code,nfc_uid) values ($1,'Dilnoza Karimova','M7-0004','D4E5F6A7') returning id", [c1])).rows[0].id;
+  await qAs(admin1, 'authenticated', 'insert into group_students(group_id,student_id) values ($1,$2)', [g2, sD]);
+  r = await scan('secret-key-1', 'D4E5F6A7');
+  check("boshqa guruh o'quvchisi kirdi", r.status === 'ok' && r.kind === 'in' && r.full_name === 'Dilnoza Karimova', r);
+
+  const tGroups = (await qAs(teacher1, 'authenticated', 'select id from groups')).rows;
+  check("o'qituvchi faqat o'z guruhini ko'radi", tGroups.length === 1 && tGroups[0].id === g1, tGroups);
+  const tStu = (await qAs(teacher1, 'authenticated', 'select id from students')).rows;
+  check("o'qituvchi faqat o'z guruhlari o'quvchilarini ko'radi", tStu.length === 2 && tStu.every((x) => x.id !== sD), tStu);
+  const tAtt = (await qAs(teacher1, 'authenticated', 'select id from attendance')).rows;
+  check("o'qituvchi faqat o'z o'quvchilari davomatini ko'radi", tAtt.length === 3, tAtt);
+  check("admin markazning hamma davomatini ko'radi", (await qAs(admin1, 'authenticated', 'select id from attendance')).rows.length === 4);
+  check("o'quvchi faqat o'z guruhini ko'radi", (await qAs(stuA, 'authenticated', 'select id from groups')).rows.length === 1);
+
+  console.log('\n[9] Sessiyalar (kirish/chiqish juftligi)');
+  const sesA = (await db.query('select check_out, duration_minutes from sessions where student_id=$1 order by check_in', [sA])).rows;
+  check("o'quvchi uchun 2 ta sessiya: biri yopilgan, biri ochiq", sesA.length === 2 && sesA[0].check_out !== null && sesA[0].duration_minutes >= 0 && sesA[1].check_out === null, sesA);
+  check("yangi o'quvchi uchun ochiq sessiya bor", (await db.query('select count(*)::int as n from sessions where student_id=$1 and check_out is null', [sD])).rows[0].n === 1);
+  check("o'quvchi o'z sessiyasini ko'radi", (await qAs(stuA, 'authenticated', 'select id from sessions')).rows.length === 2);
+  check("boshqa o'quvchi sessiyani ko'rmaydi", (await qAs(stuB, 'authenticated', 'select id from sessions')).rows.length === 0);
+
+  console.log("\n[10] Yangi jadvallar: jadval, baho, rag'bat, ticket, onlayn dars, AI, audit");
+  const schId = (await qAs(admin1, 'authenticated', "insert into schedule(center_id,group_id,day_of_week,start_time,end_time) values ($1,$2,1,'09:00','10:30') returning id", [c1, g1])).rows[0].id;
+  check('jadval yaratildi', !!schId);
+  err = null;
+  try { await qAs(teacher1, 'authenticated', "insert into schedule(center_id,group_id,day_of_week,start_time,end_time) values ($1,$2,2,'09:00','10:30')", [c1, g1]); } catch (e) { err = e.message; }
+  check("o'qituvchi jadvalni o'zgartira olmaydi", !!err && /row-level security/i.test(err), err);
+  check("o'qituvchi o'z guruhi jadvalini ko'radi", (await qAs(teacher1, 'authenticated', 'select id from schedule')).rows.length === 1);
+  check("o'quvchi o'z guruhi jadvalini ko'radi", (await qAs(stuA, 'authenticated', 'select id from schedule')).rows.length === 1);
+  check("boshqa markaz admini jadvalni ko'rmaydi", (await qAs(admin2, 'authenticated', 'select id from schedule')).rows.length === 0);
+
+  const gradeId = (await qAs(admin1, 'authenticated', "insert into grades(center_id,student_id,group_id,teacher_id,subject,score) values ($1,$2,$3,$4,'Matematika',85) returning id", [c1, sA, g1, teacher1])).rows[0].id;
+  check("baho qo'yildi", !!gradeId);
+  check("o'quvchi o'z bahosini ko'radi", (await qAs(stuA, 'authenticated', 'select id from grades')).rows.length === 1);
+  check("boshqa o'quvchi bahoni ko'rmaydi", (await qAs(stuB, 'authenticated', 'select id from grades')).rows.length === 0);
+  check("o'qituvchi o'z o'quvchisi bahosini ko'radi", (await qAs(teacher1, 'authenticated', 'select id from grades')).rows.length === 1);
+  check("boshqa markaz admini bahoni ko'rmaydi", (await qAs(admin2, 'authenticated', 'select id from grades')).rows.length === 0);
+  const gT = (await qAs(teacher1, 'authenticated', "insert into grades(center_id,student_id,group_id,teacher_id,subject,score) values ($1,$2,$3,$4,'Matematika',90) returning id", [c1, sA, g1, teacher1])).rows[0].id;
+  check("o'qituvchi o'z o'quvchisiga baho qo'yadi", !!gT);
+  err = null;
+  try { await qAs(teacher1, 'authenticated', "insert into grades(center_id,student_id,subject,score) values ($1,$2,'Fizika',50)", [c1, sD]); } catch (e) { err = e.message; }
+  check("o'qituvchi boshqa guruh o'quvchisiga baho qo'ya olmaydi", !!err && /row-level security/i.test(err), err);
+
+  await qAs(admin1, 'authenticated', "insert into rewards_fines(center_id,student_id,kind,title,amount,reason,created_by) values ($1,$2,'reward','Eng tez o''quvchi',5000,'Tezlik',$3)", [c1, sA, admin1]);
+  check("o'quvchi o'z rag'batini ko'radi", (await qAs(stuA, 'authenticated', 'select id from rewards_fines')).rows.length === 1);
+  check("boshqa markaz rag'batni ko'rmaydi", (await qAs(admin2, 'authenticated', 'select id from rewards_fines')).rows.length === 0);
+  err = null;
+  try { await qAs(stuA, 'authenticated', "insert into rewards_fines(center_id,student_id,kind,title) values ($1,$2,'reward','O''zimga')", [c1, sA]); } catch (e) { err = e.message; }
+  check("o'quvchi o'ziga rag'bat yozolmaydi", !!err && /row-level security/i.test(err), err);
+
+  const tkId = (await qAs(stuA, 'authenticated', "insert into tickets(center_id,student_id,group_id,subject,body) values ($1,$2,$3,'Savol','Uy vazifasi tushunarsiz') returning id", [c1, sA, g1])).rows[0].id;
+  check("o'quvchi ticket yaratadi", !!tkId);
+  check("o'quvchi o'z ticketini ko'radi", (await qAs(stuA, 'authenticated', 'select id from tickets')).rows.length === 1);
+  check("boshqa o'quvchi ticketni ko'rmaydi", (await qAs(stuB, 'authenticated', 'select id from tickets')).rows.length === 0);
+  check("o'qituvchi o'z o'quvchisi ticketini ko'radi", (await qAs(teacher1, 'authenticated', 'select id from tickets')).rows.length === 1);
+  await qAs(teacher1, 'authenticated', "update tickets set answer='Daftar 5-bet', status='answered', answered_by=$2, answered_at=now() where id=$1", [tkId, teacher1]);
+  check("o'qituvchi ticketga javob beradi", (await db.query('select status from tickets where id=$1', [tkId])).rows[0].status === 'answered');
+  err = null;
+  try { await qAs(stuA, 'authenticated', "insert into tickets(center_id,student_id,subject,body) values ($1,$2,'Boshqa','x')", [c1, sD]); } catch (e) { err = e.message; }
+  check("o'quvchi boshqa o'quvchi nomidan ticket yozolmaydi", !!err && /row-level security/i.test(err), err);
+
+  await qAs(teacher1, 'authenticated', "insert into online_lessons(center_id,group_id,title,link,created_by) values ($1,$2,'Onlayn dars','https://meet.example/abc',$3)", [c1, g1, teacher1]);
+  check("o'qituvchi o'z guruhiga onlayn dars qo'shadi", (await qAs(teacher1, 'authenticated', 'select id from online_lessons')).rows.length === 1);
+  check("o'quvchi o'z guruhi onlayn darsini ko'radi", (await qAs(stuA, 'authenticated', 'select id from online_lessons')).rows.length === 1);
+  err = null;
+  try { await qAs(teacher1, 'authenticated', "insert into online_lessons(center_id,group_id,title,link) values ($1,$2,'Boshqa','https://x')", [c1, g2]); } catch (e) { err = e.message; }
+  check("o'qituvchi boshqa guruhga onlayn dars qo'sha olmaydi", !!err && /row-level security/i.test(err), err);
+
+  const chatId = (await qAs(stuA, 'authenticated', "insert into ai_chats(center_id,student_id,title) values ($1,$2,'Yordam') returning id", [c1, sA])).rows[0].id;
+  check("o'quvchi AI chat yaratadi", !!chatId);
+  await qAs(stuA, 'authenticated', "insert into ai_messages(chat_id,role,content) values ($1,'user','Salom')", [chatId]);
+  check("o'quvchi o'z AI xabarini ko'radi", (await qAs(stuA, 'authenticated', 'select id from ai_messages')).rows.length === 1);
+  check("boshqa o'quvchi AI chatni ko'rmaydi", (await qAs(stuB, 'authenticated', 'select id from ai_chats')).rows.length === 0);
+  check("admin markaz AI chatini ko'radi", (await qAs(admin1, 'authenticated', 'select id from ai_chats')).rows.length === 1);
+  check("boshqa markaz admini AI chatni ko'rmaydi", (await qAs(admin2, 'authenticated', 'select id from ai_chats')).rows.length === 0);
+
+  await db.query("insert into audit_log(center_id,actor_id,action,entity_type,entity_id,details) values ($1,$2,'test','attendance','1','{}'::jsonb)", [c1, admin1]);
+  check("admin o'z markazi audit logini ko'radi", (await qAs(admin1, 'authenticated', 'select id from audit_log')).rows.length === 1);
+  check("o'quvchi audit logni ko'rmaydi", (await qAs(stuA, 'authenticated', 'select id from audit_log')).rows.length === 0);
+  check("boshqa markaz admini audit logni ko'rmaydi", (await qAs(admin2, 'authenticated', 'select id from audit_log')).rows.length === 0);
+  err = null;
+  try { await qAs(admin1, 'authenticated', "insert into audit_log(center_id,actor_id,action) values ($1,$2,'fake')", [c1, admin1]); } catch (e) { err = e.message; }
+  check("authenticated audit_log ga yoza olmaydi", !!err && /row-level security/i.test(err), err);
 
   console.log(`\nNatija: ${passed} PASS, ${failed} FAIL`);
   await db.close();
