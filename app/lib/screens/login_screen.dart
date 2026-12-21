@@ -4,6 +4,7 @@ import "package:supabase_flutter/supabase_flutter.dart";
 import "../device.dart";
 import "../errors.dart";
 import "../theme.dart";
+import "application_form_screen.dart";
 import "register_screen.dart";
 
 class LoginScreen extends StatefulWidget {
@@ -152,6 +153,14 @@ class _LoginScreenState extends State<LoginScreen> {
                                 MaterialPageRoute(builder: (_) => const RegisterScreen()),
                               ),
                       child: const Text("Hisobingiz yo'qmi? Ro'yxatdan o'ting"),
+                    ),
+                    TextButton(
+                      onPressed: _loading
+                          ? null
+                          : () => Navigator.of(context).push(
+                                MaterialPageRoute(builder: (_) => const ApplicationFormScreen()),
+                              ),
+                      child: const Text("Markazga yozilmoqchimisiz? Ariza qoldirish"),
                     ),
                   ],
                 ),

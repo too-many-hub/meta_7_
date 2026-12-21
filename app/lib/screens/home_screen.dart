@@ -4,13 +4,20 @@ import "package:supabase_flutter/supabase_flutter.dart";
 import "../errors.dart";
 import "../format.dart";
 import "../theme.dart";
+import "../widgets/app_shell.dart";
 import "../widgets/attendance_tile.dart";
 import "../widgets/error_retry.dart";
+import "ai_screen.dart";
+import "applications_screen.dart";
+import "chat_screen.dart";
 import "dashboard_screen.dart";
 import "devices_screen.dart";
 import "events_screen.dart";
 import "groups_screen.dart";
+import "homework_screen.dart";
 import "students_screen.dart";
+import "support_screen.dart";
+import "theme_screen.dart";
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -67,10 +74,41 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final role = _profile?["role"]?.toString() ?? "";
+    final centerId = _profile?["center_id"]?.toString();
+    final profileId = _profile?["id"]?.toString() ?? "";
+    final canUseAi = (role == "owner" || role == "admin") && centerId != null;
     return Scaffold(
       appBar: AppBar(
         title: Text("meta_7_ — ${roleLabel(role)}"),
         actions: [
+          if (canUseAi)
+            IconButton(
+              tooltip: "AI yordamchi",
+              icon: const Icon(Icons.smart_toy_outlined),
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => _AiPage(
+                    centerId: centerId,
+                    profileId: profileId,
+                    role: role,
+                  ),
+                ),
+              ),
+            ),
+          IconButton(
+            tooltip: "Tashqi ko'rinish",
+            icon: const Icon(Icons.palette_outlined),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const ThemeScreen()),
+            ),
+          ),
+          IconButton(
+            tooltip: "Yordam va aloqa",
+            icon: const Icon(Icons.help_outline),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const SupportScreen()),
+            ),
+          ),
           IconButton(
             tooltip: "Chiqish",
             icon: const Icon(Icons.logout),
@@ -95,6 +133,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     final role = profile["role"]?.toString() ?? "";
     final fullName = profile["full_name"]?.toString() ?? "";
+    final profileId = profile["id"]?.toString() ?? "";
     final centerId = profile["center_id"]?.toString();
 
     switch (role) {
@@ -114,88 +153,70 @@ class _HomeScreenState extends State<HomeScreen> {
         }
         return _CenterShell(centerId: centerId, fullName: fullName);
       case "teacher":
-        return _TeacherView(fullName: fullName);
+        if (centerId == null) {
+          return _MessageView(
+            fullName: fullName,
+            icon: Icons.hourglass_empty,
+            message:
+                "Sizga hali markaz biriktirilmagan. Markaz direktoriga murojaat qiling.",
+          );
+        }
+        return _TeacherShell(centerId: centerId, profileId: profileId, fullName: fullName);
       default:
-        return _StudentView(fullName: fullName);
+        if (centerId == null) {
+          return _StudentHome(fullName: fullName);
+        }
+        return _StudentShell(centerId: centerId, profileId: profileId, fullName: fullName);
     }
   }
 }
 
-// ---------- Ega / direktor: asosiy menyu (keng ekranda yon panel, telefonda pastki menyu) ----------
+/// Ega/direktor uchun AI yordamchi (alohida sahifa sifatida ochiladi).
+class _AiPage extends StatelessWidget {
+  const _AiPage({required this.centerId, required this.profileId, required this.role});
 
-class _CenterShell extends StatefulWidget {
+  final String centerId;
+  final String profileId;
+  final String role;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text("AI yordamchi")),
+      body: SeasonBackground(
+        child: AiScreen(centerId: centerId, profileId: profileId, role: role),
+      ),
+    );
+  }
+}
+
+// ---------- Ega / direktor: asosiy menyu ----------
+
+class _CenterShell extends StatelessWidget {
   const _CenterShell({required this.centerId, required this.fullName});
 
   final String centerId;
   final String fullName;
 
   @override
-  State<_CenterShell> createState() => _CenterShellState();
-}
-
-class _CenterShellState extends State<_CenterShell> {
-  int _index = 0;
-
-  static const _items = [
-    (icon: Icons.dashboard_outlined, selected: Icons.dashboard, label: "Bosh sahifa"),
-    (icon: Icons.people_outline, selected: Icons.people, label: "O'quvchilar"),
-    (icon: Icons.groups_outlined, selected: Icons.groups, label: "Guruhlar"),
-    (icon: Icons.memory_outlined, selected: Icons.memory, label: "Qurilmalar"),
-    (icon: Icons.campaign_outlined, selected: Icons.campaign, label: "E'lonlar"),
-  ];
-
-  @override
   Widget build(BuildContext context) {
-    final pages = [
-      DashboardScreen(centerId: widget.centerId, fullName: widget.fullName),
-      StudentsScreen(centerId: widget.centerId),
-      GroupsScreen(centerId: widget.centerId),
-      DevicesScreen(centerId: widget.centerId),
-      EventsScreen(centerId: widget.centerId),
-    ];
-    final body = IndexedStack(index: _index, children: pages);
-    final wide = MediaQuery.sizeOf(context).width >= 900;
-
-    if (wide) {
-      return Row(
-        children: [
-          SafeArea(
-            child: NavigationRail(
-              selectedIndex: _index,
-              onDestinationSelected: (i) => setState(() => _index = i),
-              labelType: NavigationRailLabelType.all,
-              destinations: [
-                for (final it in _items)
-                  NavigationRailDestination(
-                    icon: Icon(it.icon),
-                    selectedIcon: Icon(it.selected),
-                    label: Text(it.label),
-                  ),
-              ],
-            ),
-          ),
-          const VerticalDivider(width: 1),
-          Expanded(child: body),
-        ],
-      );
-    }
-
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      body: body,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _index,
-        onDestinationSelected: (i) => setState(() => _index = i),
-        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-        destinations: [
-          for (final it in _items)
-            NavigationDestination(
-              icon: Icon(it.icon),
-              selectedIcon: Icon(it.selected),
-              label: it.label,
-            ),
-        ],
-      ),
+    return AppShell(
+      items: const [
+        ShellItem(icon: Icons.dashboard_outlined, selected: Icons.dashboard, label: "Bosh sahifa"),
+        ShellItem(icon: Icons.people_outline, selected: Icons.people, label: "O'quvchilar"),
+        ShellItem(icon: Icons.groups_outlined, selected: Icons.groups, label: "Guruhlar"),
+        ShellItem(icon: Icons.memory_outlined, selected: Icons.memory, label: "Qurilmalar"),
+        ShellItem(icon: Icons.campaign_outlined, selected: Icons.campaign, label: "E'lonlar"),
+        ShellItem(icon: Icons.assignment_ind_outlined, selected: Icons.assignment_ind, label: "Arizalar"),
+      ],
+      pages: [
+        DashboardScreen(centerId: centerId, fullName: fullName),
+        StudentsScreen(centerId: centerId),
+        GroupsScreen(centerId: centerId),
+        DevicesScreen(centerId: centerId),
+        EventsScreen(centerId: centerId),
+        ApplicationsScreen(centerId: centerId),
+      ],
     );
   }
 }
@@ -354,7 +375,7 @@ class _CreateCenterFormState extends State<_CreateCenterForm> {
   }
 }
 
-// ---------- O'qituvchi: o'z guruhlari va davomat ----------
+// ---------- O'qituvchi ----------
 
 class _TeacherData {
   _TeacherData({required this.groups, required this.recent});
@@ -363,16 +384,16 @@ class _TeacherData {
   final List<Map<String, dynamic>> recent;
 }
 
-class _TeacherView extends StatefulWidget {
-  const _TeacherView({required this.fullName});
+class _TeacherHome extends StatefulWidget {
+  const _TeacherHome({required this.fullName});
 
   final String fullName;
 
   @override
-  State<_TeacherView> createState() => _TeacherViewState();
+  State<_TeacherHome> createState() => _TeacherHomeState();
 }
 
-class _TeacherViewState extends State<_TeacherView> {
+class _TeacherHomeState extends State<_TeacherHome> {
   late Future<_TeacherData> _future;
 
   @override
@@ -463,7 +484,33 @@ class _TeacherViewState extends State<_TeacherView> {
   }
 }
 
-// ---------- O'quvchi: o'z ma'lumoti va davomati ----------
+class _TeacherShell extends StatelessWidget {
+  const _TeacherShell({required this.centerId, required this.profileId, required this.fullName});
+
+  final String centerId;
+  final String profileId;
+  final String fullName;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppShell(
+      items: const [
+        ShellItem(icon: Icons.home_outlined, selected: Icons.home, label: "Asosiy"),
+        ShellItem(icon: Icons.assignment_outlined, selected: Icons.assignment, label: "Vazifalar"),
+        ShellItem(icon: Icons.chat_bubble_outline, selected: Icons.chat_bubble, label: "Chat"),
+        ShellItem(icon: Icons.smart_toy_outlined, selected: Icons.smart_toy, label: "AI"),
+      ],
+      pages: [
+        _TeacherHome(fullName: fullName),
+        HomeworkScreen(centerId: centerId, role: "teacher", profileId: profileId),
+        ChatScreen(centerId: centerId, profileId: profileId, role: "teacher"),
+        AiScreen(centerId: centerId, profileId: profileId, role: "teacher"),
+      ],
+    );
+  }
+}
+
+// ---------- O'quvchi ----------
 
 class _StudentData {
   _StudentData({required this.me, required this.attendance});
@@ -472,16 +519,16 @@ class _StudentData {
   final List<Map<String, dynamic>> attendance;
 }
 
-class _StudentView extends StatefulWidget {
-  const _StudentView({required this.fullName});
+class _StudentHome extends StatefulWidget {
+  const _StudentHome({required this.fullName});
 
   final String fullName;
 
   @override
-  State<_StudentView> createState() => _StudentViewState();
+  State<_StudentHome> createState() => _StudentHomeState();
 }
 
-class _StudentViewState extends State<_StudentView> {
+class _StudentHomeState extends State<_StudentHome> {
   late Future<_StudentData> _future;
 
   @override
@@ -593,6 +640,32 @@ class _StudentViewState extends State<_StudentView> {
           ),
         );
       },
+    );
+  }
+}
+
+class _StudentShell extends StatelessWidget {
+  const _StudentShell({required this.centerId, required this.profileId, required this.fullName});
+
+  final String centerId;
+  final String profileId;
+  final String fullName;
+
+  @override
+  Widget build(BuildContext context) {
+    return AppShell(
+      items: const [
+        ShellItem(icon: Icons.home_outlined, selected: Icons.home, label: "Asosiy"),
+        ShellItem(icon: Icons.assignment_outlined, selected: Icons.assignment, label: "Vazifalar"),
+        ShellItem(icon: Icons.chat_bubble_outline, selected: Icons.chat_bubble, label: "Chat"),
+        ShellItem(icon: Icons.smart_toy_outlined, selected: Icons.smart_toy, label: "AI"),
+      ],
+      pages: [
+        _StudentHome(fullName: fullName),
+        HomeworkScreen(centerId: centerId, role: "student", profileId: profileId),
+        ChatScreen(centerId: centerId, profileId: profileId, role: "student"),
+        AiScreen(centerId: centerId, profileId: profileId, role: "student"),
+      ],
     );
   }
 }
