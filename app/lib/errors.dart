@@ -31,7 +31,15 @@ String authErrorText(String msg) {
 
 String errorText(Object e) {
   if (e is AuthException) return authErrorText(e.message);
-  if (e is PostgrestException) return "Bazada xato: ${e.message}";
+  if (e is PostgrestException) {
+    if (e.code == "23505") {
+      return "Bu qiymat allaqachon mavjud (ID yoki NFC karta takrorlangan).";
+    }
+    if (e.code == "42501") {
+      return "Bu amal uchun ruxsat yo'q.";
+    }
+    return "Bazada xato: ${e.message}";
+  }
   final low = e.toString().toLowerCase();
   if (low.contains("socketexception") ||
       low.contains("failed host lookup") ||

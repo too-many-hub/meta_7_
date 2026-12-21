@@ -6,6 +6,7 @@ import "package:supabase_flutter/supabase_flutter.dart";
 import "config.dart";
 import "screens/home_screen.dart";
 import "screens/login_screen.dart";
+import "theme.dart";
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -28,10 +29,7 @@ class Meta7App extends StatelessWidget {
     return MaterialApp(
       title: AppConfig.appName,
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF2563EB)),
-      ),
+      theme: AppThemes.light(),
       home: const AuthGate(),
     );
   }
@@ -84,10 +82,7 @@ class _MissingConfigApp extends StatelessWidget {
     return MaterialApp(
       title: AppConfig.appName,
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF2563EB)),
-      ),
+      theme: AppThemes.light(),
       home: const Scaffold(
         body: Center(
           child: Padding(
