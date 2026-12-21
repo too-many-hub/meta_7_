@@ -3,6 +3,7 @@ import "package:supabase_flutter/supabase_flutter.dart";
 
 import "../device.dart";
 import "../errors.dart";
+import "../theme.dart";
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -83,8 +84,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(title: const Text("Ro'yxatdan o'tish")),
-      body: SafeArea(
-        child: Center(
+      body: SeasonBackground(
+        child: SafeArea(
+          child: Center(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
             child: ConstrainedBox(
@@ -211,6 +213,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               ),
             ),
           ),
+        ),
         ),
       ),
     );

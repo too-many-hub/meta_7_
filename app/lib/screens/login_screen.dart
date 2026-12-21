@@ -3,6 +3,7 @@ import "package:supabase_flutter/supabase_flutter.dart";
 
 import "../device.dart";
 import "../errors.dart";
+import "../theme.dart";
 import "register_screen.dart";
 
 class LoginScreen extends StatefulWidget {
@@ -61,8 +62,9 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
-      body: SafeArea(
-        child: Center(
+      body: SeasonBackground(
+        child: SafeArea(
+          child: Center(
           child: SingleChildScrollView(
             padding: const EdgeInsets.all(24),
             child: ConstrainedBox(
@@ -72,7 +74,7 @@ class _LoginScreenState extends State<LoginScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Icon(Icons.school, size: 56, color: theme.colorScheme.primary),
+                    Icon(AppThemes.current.emblem, size: 56, color: theme.colorScheme.primary),
                     const SizedBox(height: 12),
                     Text(
                       "meta_7_",
@@ -85,7 +87,9 @@ class _LoginScreenState extends State<LoginScreen> {
                       textAlign: TextAlign.center,
                       style: theme.textTheme.bodyMedium,
                     ),
-                    const SizedBox(height: 32),
+                    const SizedBox(height: 10),
+                    const Center(child: SeasonBadge()),
+                    const SizedBox(height: 24),
                     TextFormField(
                       controller: _email,
                       keyboardType: TextInputType.emailAddress,
@@ -154,6 +158,7 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
             ),
           ),
+        ),
         ),
       ),
     );
