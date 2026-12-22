@@ -9,10 +9,11 @@ O'quv markazi uchun tizim: NFC orqali davomat, ota-onaga Telegram xabari, baza v
 | Baza: jadvallar, funksiyalar, xavfsizlik (RLS) | `supabase/migrations/0001_mvp.sql` | Yozildi, lokal Postgres'da 48/48 test o'tdi. Supabase'da hali ishga tushirilmagan |
 | Telegram bot (ota-ona uchun) | `bot/` | Yozildi, soxta (mock) muhitda 32/32 test o'tdi. Haqiqiy Telegram/Supabase bilan sinalmagan |
 | ESP32 + RC522 NFC | `esp32/meta7_nfc/` | Yozildi, kompilyatsiya qilinmagan |
-| Flutter ilova (veb + Android) | `app/` | Ro'yxatdan o'tish, kirish, qurilmaga bog'lash, rol bo'yicha bosh ekran. Ega/direktor: boshqaruv paneli (jonli davomat), o'quvchi (yangi breloq kartasini tanlash), guruh, qurilma, e'lon, arizalar. O'qituvchi/o'quvchi: uy vazifalari, maxfiy chat, AI yordamchi. 6 ta tanlanadigan ko'rinish (Yangi yil, Qish, Bahor, Yoz, Kuz, Tadbir) |
+| Flutter ilova (veb + Android) | `app/` | Ro'yxatdan o'tish, kirish, qurilmaga bog'lash, rol bo'yicha bosh ekran. Ega/direktor: boshqaruv paneli (jonli davomat), o'quvchi (yangi breloq kartasini tanlash), guruh, xodimlar, qurilma, e'lon, arizalar. O'qituvchi/o'quvchi: uy vazifalari, maxfiy chat, AI yordamchi. 6 ta tanlanadigan ko'rinish (Yangi yil, Qish, Bahor, Yoz, Kuz, Tadbir) |
 | 2-bosqich poydevori | `supabase/migrations/0004_full_schema.sql` | Jadval, sessiya, baho, rag'bat/jarima, ticket, onlayn dars, AI chat, audit log jadvallari va RLS; o'qituvchi filtri; realtime |
 | 3-bosqich: vazifa, chat, ariza, noma'lum karta, AI | `supabase/migrations/0005_features.sql` | Uy vazifasi va javoblar, o'qituvchi-o'quvchi maxfiy chati, arizalar, `unknown_scans`, o'qituvchi/ega AI chati. 117/117 SQL test o'tdi. Supabase'da hali ishga tushirilmagan |
-| AI yordamchi (Gemini) | `supabase/functions/ai-chat/index.ts` | Kod tayyor. Supabase Edge Function sifatida joylashtirish va `GEMINI_API_KEY` secret kerak (6.2-bo'lim) |
+| AI yordamchi (Gemini + OpenAI zaxira) | `supabase/functions/ai-chat/index.ts` | Kod tayyor. Supabase Edge Function sifatida joylashtirish va `GEMINI_API_KEY` / `OPENAI_API_KEY` secret kerak (6.2-bo'lim) |
+| Xodimlar (direktor / o'qituvchi) | `supabase/functions/admin-users/index.ts` | Kod tayyor. Edge Function sifatida joylashtirish kerak (6.5-bo'lim) |
 
 To'liq reja: [docs/REJA.md](docs/REJA.md).
 
@@ -25,13 +26,13 @@ app/                      Flutter ilova (Android + veb)
   lib/device.dart         1 qurilma = 1 hisob (qurilma raqami + bind_device)
   lib/errors.dart         xato xabarlari o'zbekcha
   lib/format.dart         vaqt va rol nomlari
-  lib/theme.dart          mavzular (yangi yil, qish, bahor, yoz, kuz, tadbir) va fon
+  lib/theme.dart          mavzular (yangi yil, qish, bahor, yoz, kuz, tadbir), jonli ob-havo va fon
   lib/support.dart        yordam: telefon, email, Telegram, ish vaqti
   lib/widgets/            umumiy kichik vidjetlar (menyu ramkasi, davomat qatori, xato/qayta urinish)
-  lib/screens/            login, register, home (menyu), dashboard, students, groups, devices, events,
+  lib/screens/            login, register, home (menyu), dashboard, students, groups, staff, devices, events,
                           applications, application_form, homework, chat, ai, theme, support
-  run.ps1                 ilovani app\\.env dagi kalitlar bilan ishga tushirish
-  .env.example            namuna (app\\.env git ga tushmaydi)
+  run.ps1                 ilovani app\.env dagi kalitlar bilan ishga tushirish
+  .env.example            namuna (app\.env git ga tushmaydi)
 bot/                      Telegram bot (Python, aiogram)
   config.py               sozlamalarni muhitdan / bot/.env dan o'qish
   db.py                   Supabase REST mijoz
@@ -41,7 +42,7 @@ bot/                      Telegram bot (Python, aiogram)
 docs/REJA.md              mahsulot rejasi
 esp32/meta7_nfc/          ESP32 + RC522 kodi (Arduino IDE)
 supabase/migrations/      SQL migratsiyalar
-supabase/functions/ai-chat/  AI yordamchi Edge Function (Google Gemini)
+supabase/functions/       Edge Functions: ai-chat (AI yordamchi), admin-users (xodimlar)
 tools/sqltest/            SQL ni lokal Postgres (PGlite) da sinash
 tools/bot_mock_test.py    botni Telegram/Supabase siz sinash
 ```
@@ -75,7 +76,7 @@ Noutbukda: `bot/.env.example` dan `bot/.env` yasab, qiymatlarni to'ldiring (bu f
 
 ```bash
 python3 -m venv bot/.venv
-bot/.venv/bin/pip install -r bot/requirements.txt     # Windows: bot\\.venv\\Scripts\\pip install -r bot\\requirements.txt
+bot/.venv/bin/pip install -r bot/requirements.txt     # Windows: bot\.venv\Scripts\pip install -r bot\requirements.txt
 bot/.venv/bin/python bot/main.py
 ```
 
@@ -102,18 +103,18 @@ bot/.venv/bin/python tools/bot_mock_test.py
 Noutbukda bir marta:
 
 1. Flutter SDK ni o'rnating: https://docs.flutter.dev/get-started/install/windows
-   - ZIP ni yuklab, masalan `C:\\flutter` ga chiqaring.
-   - `C:\\flutter\\bin` ni Path ga qo'shing.
+   - ZIP ni yuklab, masalan `C:\flutter` ga chiqaring.
+   - `C:\flutter\bin` ni Path ga qo'shing.
    - PowerShell ni qayta ochib: `flutter --version` va `flutter doctor`.
    - Veb uchun Chrome kerak (o'rnatilgan). Android uchun Android Studio kerak.
-2. `app\\` ichida platforma papkalarini yarating:
+2. `app\` ichida platforma papkalarini yarating:
    `cd app` -> `flutter create . --platforms=android,web --project-name meta7_app --org com.meta7`
-3. `Copy-Item .env.example .env` qilib, `app\\.env` ga `SUPABASE_ANON_KEY` ni yozing
+3. `Copy-Item .env.example .env` qilib, `app\.env` ga `SUPABASE_ANON_KEY` ni yozing
    (Supabase -> Project Settings -> API -> anon / publishable key). Bu fayl git ga tushmaydi.
 4. `flutter pub get`
 5. Ishga tushirish:
-   - Veb (Chrome): `.\\run.ps1`
-   - Android (ulangan telefon/emulyator): `.\\run.ps1 -Device android`
+   - Veb (Chrome): `.\run.ps1`
+   - Android (ulangan telefon/emulyator): `.\run.ps1 -Device android`
 
 Muhim: Supabase -> Authentication -> Providers -> Email da "Confirm email" ni o'chirsangiz, ro'yxatdan o'tgach darhol kirasiz. Yoqilgan bo'lsa, ilova "Emailga havola yuborildi" deb aytadi.
 
@@ -122,10 +123,10 @@ Birinchi ro'yxatdan o'tgan hisob avtomatik `owner` (ega) bo'ladi va ilova markaz
 
 ### 6. Ilovani internetga joylashtirish (telefonda ochish uchun)
 
-1. Noutbukda `app\\` ichida: `.\\build_web.ps1`
-   Natija: `app\\build\\web` papkasi (sayt fayllari).
+1. Noutbukda `app\` ichida: `.\build_web.ps1`
+   Natija: `app\build\web` papkasi (sayt fayllari).
 2. Brauzerda https://app.netlify.com/drop ni oching va bepul hisob bilan kiring.
-3. `app\\build\\web` papkasini o'sha sahifaga drag-and-drop qiling.
+3. `app\build\web` papkasini o'sha sahifaga drag-and-drop qiling.
 4. Netlify havola beradi, masalan `https://meta7-xxxx.netlify.app`.
 5. Supabase -> Authentication -> URL Configuration -> Site URL ga shu havolani yozib Save qiling.
    Shunda email tasdiqlash havolasi shu saytga qaytaradi.
@@ -133,7 +134,7 @@ Birinchi ro'yxatdan o'tgan hisob avtomatik `owner` (ega) bo'ladi va ilova markaz
 Telefonda: havolani oching (iPhone: Safari, Android: Chrome).
 iPhone'da Share -> Add to Home Screen qilsa, ilova kabi ishlaydi.
 
-Kod o'zgarganda: `.\\build_web.ps1` ni qayta ishga tushirib, Netlify'da `build\\web` ni
+Kod o'zgarganda: `.\build_web.ps1` ni qayta ishga tushirib, Netlify'da `build\web` ni
 "Deploys -> Drag and drop" orqali yana yuklang. Foydalanuvchilar saytni yangilaganda
 yangi versiyani oladi (Android ilova Play Market orqali yangilanadi).
 
@@ -146,28 +147,34 @@ Tanlov qurilmada eslab qolinadi.
 Mavzular: `newyear` (Yangi yil — standart), `winter` (Qish), `spring` (Bahor),
 `summer` (Yoz), `autumn` (Kuz), `event` (Tadbir).
 
+"Qish" mavzusida qor jonli yog'adi, yuqori chetda to'planadi va bo'lim
+almashganda supurilgandek pastga surilib tushadi (`SeasonBackground`, `AppShell`).
+
 Yangi mavzu qo'shish: `AppThemes` ichida yangi `SeasonTheme` yozing va `all` ro'yxatiga
 qo'shing. Ekranlar va komponentlar avtomatik yangi rang va fonni oladi.
-Qayta yuklash uchun `.\\build_web.ps1` va Netlify Drop.
+Qayta yuklash uchun `.\build_web.ps1` va Netlify Drop.
 
 Eslatma: saytga faqat `SUPABASE_ANON_KEY` tushadi (u ommaviy kalit, bazani RLS himoya qiladi).
 `SUPABASE_SERVICE_ROLE_KEY` ilovaga hech qachon qo'yilmaydi.
 
-### 6.2. AI yordamchi (Gemini) ni ulash
+### 6.2. AI yordamchi (Gemini + OpenAI zaxira) ni ulash
 
-AI uchun **Google Gemini** tanlandi: bepul limit katta, o'zbek tilini yaxshi tushunadi,
-oddiy HTTP API. Kalit ilovaga tushmaydi — only Supabase serverida saqlanadi.
+Asosiy: **Google Gemini** (`gemini-2.5-flash`). U ishlamasa (kalit yo'q, limit tugadi,
+xato), funksiya avtomatik **OpenAI** ga o'tadi (`gpt-4o-mini`). Kalitlar ilovaga
+tushmaydi — faqat Supabase serverida saqlanadi.
 
-1. https://aistudio.google.com/apikey sahifasida Gemini API kalit yarating.
+1. Kalit oling: https://aistudio.google.com/apikey (Gemini) va/yoki
+   https://platform.openai.com/api-keys (OpenAI). Kamida bittasi kerak.
 2. Supabase Dashboard -> Edge Functions -> Create a new function -> nomi `ai-chat`
    -> kodni `supabase/functions/ai-chat/index.ts` dan qo'ying -> Deploy.
    (Yoki noutbukda Supabase CLI: `supabase functions deploy ai-chat`.)
-3. Edge Functions -> Secrets -> `GEMINI_API_KEY` = kalit. Ixtiyoriy: `GEMINI_MODEL`
-   (standart `gemini-2.5-flash`).
+3. Edge Functions -> Secrets -> `GEMINI_API_KEY` = Gemini kaliti va/yoki
+   `OPENAI_API_KEY` = OpenAI kaliti. Ixtiyoriy: `GEMINI_MODEL`, `OPENAI_MODEL`.
 4. Ilovani qayta yuklang. O'quvchi/o'qituvchi "AI" bo'limida, ega/direktor
-yuqoridagi robot tugmasidan sinaydi.
+   yuqoridagi robot tugmasidan sinaydi.
 
 Kalitni chatga, faylga yoki git ga yozmang. Faqat Supabase secretida saqlang.
+Agar kalit chatda yuborilgan bo'lsa, uni bekor qilib, yangisini yarating.
 
 ### 6.3. NFC davomat qanday ishlaydi (real tartib)
 
@@ -192,10 +199,29 @@ Direktor "Arizalar" bo'limida ko'rib qabul qiladi yoki rad etadi.
 - "Yordam va aloqa" sahifasidagi telefon, email, Telegram, ish vaqti
 `app/lib/support.dart` faylida o'zgartiriladi.
 
+### 6.5. Xodimlar (direktor / o'qituvchi) qo'shish
+
+Ilovada "Xodimlar" bo'limi bor (ega va direktor ko'radi).
+
+- **Ega (owner)**: direktor va o'qituvchi qo'shadi, parolni yangilaydi, o'chiradi.
+- **Direktor (admin)**: faqat o'z markaziga o'qituvchi qo'shadi va ularni boshqaradi.
+
+Hisob Supabase Edge Function `admin-users` orqali yaratiladi (`service_role` kaliti
+faqat serverda ishlatiladi, ilovaga qo'yilmaydi).
+
+1. Supabase Dashboard -> Edge Functions -> Create a new function -> nomi `admin-users`
+   -> kodni `supabase/functions/admin-users/index.ts` dan qo'ying -> Deploy.
+2. Alohida secret kerak emas (`SUPABASE_URL`, `SUPABASE_ANON_KEY`,
+   `SUPABASE_SERVICE_ROLE_KEY` avtomatik mavjud).
+3. Ilovada "Xodimlar" -> "Xodim qo'shish": F.I.Sh, email, parol va lavozim.
+   Xodim shu email va parol bilan kiradi. Email tasdiqlash shart emas.
+4. Yangi xodim kirmasdan turib, direktor "Guruhlar" da unga guruh biriktiradi.
+
 ### 7. Keyingi qadamlar
 
 - Supabase SQL Editor da `0005_features.sql` ni Run qiling, keyin ilovani qayta ishga tushiring.
-- `ai-chat` Edge Function ni joylashtirib, `GEMINI_API_KEY` secretini qo'ying (6.2).
+- `ai-chat` va `admin-users` Edge Function larini joylashtirib, `GEMINI_API_KEY`/
+  `OPENAI_API_KEY` secretlarini qo'ying (6.2, 6.5).
 - `app/lib/support.dart` dagi aloqa ma'lumotlarini haqiqiy telefon/email bilan almashtiring.
 - Qolgan 2-bosqich ekranlari: dars jadvali, baholar, rag'bat/jarima, ticket, onlayn darslar.
 - Bot testini tugatib, Netlify'ga joylashtirish.
