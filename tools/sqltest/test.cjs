@@ -167,7 +167,11 @@ const uid = () => crypto.randomUUID();
   check('profilga bog\'lanmagan o\'quvchi hech kimni ko\'rmaydi', (await qAs(stuB, 'authenticated', 'select id from students')).rows.length === 0);
   check("o'quvchi qurilmalarni ko'rmaydi", (await qAs(stuA, 'authenticated', 'select id from devices')).rows.length === 0);
   const profRows = (await qAs(stuA, 'authenticated', 'select id from profiles')).rows;
-  check("o'quvchi faqat o'z profilini ko'radi", profRows.length === 1 && profRows[0].id === stuA, profRows);
+  check(
+    "o'quvchi o'z profili va o'z o'qituvchisini ko'radi (boshqalarni emas)",
+    profRows.length === 2 && profRows.some((x) => x.id === stuA) && profRows.some((x) => x.id === teacher1),
+    profRows
+  );
   check("o'quvchi o'z davomatini ko'radi", (await qAs(stuA, 'authenticated', 'select id from attendance')).rows.length === 3);
   check("boshqa o'quvchi davomatni ko'rmaydi", (await qAs(stuB, 'authenticated', 'select id from attendance')).rows.length === 0);
   check("admin o'z markazi o'quvchilarini ko'radi", (await qAs(admin1, 'authenticated', 'select id from students')).rows.length === 2);
@@ -278,6 +282,84 @@ const uid = () => crypto.randomUUID();
   err = null;
   try { await qAs(admin1, 'authenticated', "insert into audit_log(center_id,actor_id,action) values ($1,$2,'fake')", [c1, admin1]); } catch (e) { err = e.message; }
   check("authenticated audit_log ga yoza olmaydi", !!err && /row-level security/i.test(err), err);
+
+  console.log('\n[11] 3-bosqich: vazifa, chat, ariza, noma\'lum karta, AI (profil bo\'yicha)');
+  const hwId = (await qAs(teacher1, 'authenticated', "insert into homework(center_id,group_id,teacher_id,title,description,due_date) values ($1,$2,$3,'1-mashq','Kitob 12-bet','2026-12-25') returning id", [c1, g1, teacher1])).rows[0].id;
+  check("o'qituvchi o'z guruhiga uy vazifasi beradi", !!hwId);
+  err = null;
+  try { await qAs(teacher1, 'authenticated', "insert into homework(center_id,group_id,teacher_id,title) values ($1,$2,$3,'Boshqa guruh')", [c1, g2, teacher1]); } catch (e) { err = e.message; }
+  check("o'qituvchi boshqa guruhga vazifa bera olmaydi", !!err && /row-level security/i.test(err), err);
+  check("o'quvchi o'z guruhi vazifasini ko'radi", (await qAs(stuA, 'authenticated', 'select id from homework')).rows.length === 1);
+  check("boshqa o'quvchi vazifani ko'rmaydi", (await qAs(stuB, 'authenticated', 'select id from homework')).rows.length === 0);
+  const subId = (await qAs(stuA, 'authenticated', "insert into homework_submissions(homework_id,student_id,content,status) values ($1,$2,'Javobim','checked') returning id", [hwId, sA])).rows[0].id;
+  check("o'quvchi vazifa javobini yuboradi", !!subId);
+  check("o'quvchi holatni 'checked' qilib qo'ya olmaydi", (await db.query('select status from homework_submissions where id=$1', [subId])).rows[0].status === 'submitted');
+  await qAs(stuA, 'authenticated', "update homework_submissions set content='Tuzatilgan javob', status='checked' where id=$1", [subId]);
+  const subRow = (await db.query('select content, status from homework_submissions where id=$1', [subId])).rows[0];
+  check("o'quvchi javobini tahrirlaydi, holat o'zgarmaydi", subRow.content === 'Tuzatilgan javob' && subRow.status === 'submitted', subRow);
+  err = null;
+  try { await qAs(stuB, 'authenticated', "insert into homework_submissions(homework_id,student_id,content) values ($1,$2,'Boshqa nomidan')", [hwId, sA]); } catch (e) { err = e.message; }
+  check("o'quvchi boshqa o'quvchi nomidan javob yubora olmaydi", !!err && /row-level security/i.test(err), err);
+  check("o'qituvchi o'z o'quvchisi javobini ko'radi", (await qAs(teacher1, 'authenticated', 'select id from homework_submissions')).rows.length === 1);
+  await qAs(teacher1, 'authenticated', "update homework_submissions set status='checked', teacher_comment='Yaxshi', checked_by=$2, checked_at=now() where id=$1", [subId, teacher1]);
+  check("o'qituvchi javobni tekshirildi deb belgilaydi", (await db.query('select status from homework_submissions where id=$1', [subId])).rows[0].status === 'checked');
+
+  const msgId = (await qAs(stuA, 'authenticated', "insert into messages(center_id,sender_id,receiver_id,body) values ($1,$2,$3,'Ustoz, savolim bor') returning id", [c1, stuA, teacher1])).rows[0].id;
+  check("o'quvchi o'qituvchisiga xabar yozadi", !!msgId);
+  check("o'qituvchi xabarni ko'radi", (await qAs(teacher1, 'authenticated', 'select id from messages')).rows.length === 1);
+  check("boshqa o'quvchi chatni ko'rmaydi", (await qAs(stuB, 'authenticated', 'select id from messages')).rows.length === 0);
+  err = null;
+  try { await qAs(stuC, 'authenticated', "insert into messages(center_id,sender_id,receiver_id,body) values ($1,$2,$3,'Chet markazdan')", [c1, stuC, teacher1]); } catch (e) { err = e.message; }
+  check("boshqa markaz o'quvchisi o'qituvchiga yozolmaydi", !!err && /row-level security/i.test(err), err);
+  err = null;
+  try { await qAs(stuA, 'authenticated', "insert into messages(center_id,sender_id,receiver_id,body) values ($1,$2,$3,'O''zgartirib')", [c1, teacher1, stuA]); } catch (e) { err = e.message; }
+  check("boshqa nomidan xabar yozib bo'lmaydi", !!err && /row-level security/i.test(err), err);
+
+  check("mehmon markazlar ro'yxatini ko'radi", (await qAs(null, 'anon', 'select id from list_public_centers()')).rows.length >= 2);
+  const appId = (await qAs(null, 'anon', "select submit_application($1,'Ota-ona Ism','+998901112233','Bola Ism',2015,'Matematika') as id", [c1])).rows[0].id;
+  check("mehmon ariza qoldiradi", !!appId);
+  check("mehmon arizalarni ko'ra olmaydi", (await qAs(null, 'anon', 'select id from applications')).rows.length === 0);
+  check("admin o'z markazi arizasini ko'radi", (await qAs(admin1, 'authenticated', 'select id from applications')).rows.length === 1);
+  check("boshqa markaz admini arizani ko'rmaydi", (await qAs(admin2, 'authenticated', 'select id from applications')).rows.length === 0);
+  await qAs(admin1, 'authenticated', "update applications set status='accepted', handled_by=$2, handled_at=now() where id=$1", [appId, admin1]);
+  check("admin arizani qabul qiladi", (await db.query('select status from applications where id=$1', [appId])).rows[0].status === 'accepted');
+
+  const unknownScan = await db.query("select nfc_scan('secret-key-1','CAFEBABE') as r");
+  check("noma'lum karta unknown_scans ga yoziladi", unknownScan.rows[0].r.message === 'unknown_card');
+  check("admin noma'lum kartani ko'radi", (await qAs(admin1, 'authenticated', 'select uid from unknown_scans')).rows.some((x) => x.uid === 'CAFEBABE'));
+
+  const myAi = (await qAs(teacher1, 'authenticated', "insert into ai_chats(center_id,profile_id,title) values ($1,$2,'AI') returning id", [c1, teacher1])).rows[0].id;
+  check("o'qituvchi AI chat yaratadi", !!myAi);
+  await qAs(teacher1, 'authenticated', "insert into ai_messages(chat_id,role,content) values ($1,'user','Savol')", [myAi]);
+  check("o'qituvchi o'z AI xabarini ko'radi", (await qAs(teacher1, 'authenticated', 'select id from ai_messages')).rows.length === 1);
+  err = null;
+  try { await qAs(stuA, 'authenticated', "insert into ai_messages(chat_id,role,content) values ($1,'user','Boshqa')", [myAi]); } catch (e) { err = e.message; }
+  check("o'quvchi boshqa AI chatiga yozolmaydi", !!err && /row-level security/i.test(err), err);
+
+  console.log('\n[12] Davomat yozuvini bekor qilish');
+  const attS = (await db.query('select id from attendance where student_id=$1 order by scanned_at', [sA])).rows;
+  const firstAtt = attS[0].id;
+  let vres = (await qAs(teacher1, 'authenticated', 'select public.void_attendance($1,$2) as r', [firstAtt, ''])).rows[0].r;
+  check("sababsiz bekor qilib bo'lmaydi", vres.status === 'error' && vres.message === 'reason_required', vres);
+  vres = (await qAs(stuA, 'authenticated', 'select public.void_attendance($1,$2) as r', [firstAtt, 'Xato'])).rows[0].r;
+  check("o'quvchi yozuvni bekor qila olmaydi", vres.status === 'error' && vres.message === 'not_allowed', vres);
+  vres = (await qAs(admin2, 'authenticated', 'select public.void_attendance($1,$2) as r', [firstAtt, 'Xato'])).rows[0].r;
+  check("boshqa markaz admini bekor qila olmaydi", vres.status === 'error' && vres.message === 'not_allowed', vres);
+  vres = (await qAs(teacher1, 'authenticated', 'select public.void_attendance($1,$2) as r', [firstAtt, "Breloq boshqa o'quvchida edi"])).rows[0].r;
+  check("o'qituvchi o'z o'quvchisi yozuvini bekor qiladi", vres.status === 'ok', vres);
+  const vRow = (await db.query('select voided_at, voided_by, void_reason, void_notified from attendance where id=$1', [firstAtt])).rows[0];
+  check("yozuv o'chmaydi, sabab va holat saqlanadi", vRow.voided_at !== null && vRow.voided_by === teacher1 && vRow.void_reason === "Breloq boshqa o'quvchida edi" && vRow.void_notified === false, vRow);
+  vres = (await qAs(teacher1, 'authenticated', 'select public.void_attendance($1,$2) as r', [firstAtt, 'Yana'])).rows[0].r;
+  check("takroran bekor qilib bo'lmaydi", vres.status === 'error' && vres.message === 'already_voided', vres);
+  check("o'quvchi bekor qilingan yozuvni tarixda ko'radi", (await qAs(stuA, 'authenticated', 'select id, voided_at from attendance')).rows.some((x) => x.id === firstAtt && x.voided_at !== null));
+  for (const a of attS.slice(1)) {
+    await qAs(admin1, 'authenticated', 'select public.void_attendance($1,$2) as r', [a.id, 'Xato tekkizish']);
+  }
+  check("hammasi bekor qilinsa sessiyalar tozalanadi", (await db.query('select count(*)::int as n from sessions where student_id=$1', [sA])).rows[0].n === 0);
+  await db.query("update attendance set scanned_at = now() - interval '10 seconds' where student_id=$1", [sA]);
+  r = await scan('secret-key-1', 'A1B2C3D4');
+  check("bekor qilingan yozuvlardan keyin tekkizish yana kirish (in)", r.status === 'ok' && r.kind === 'in', r);
+  check("yangi kirish uchun sessiya ochildi", (await db.query('select count(*)::int as n from sessions where student_id=$1 and check_out is null', [sA])).rows[0].n === 1);
 
   console.log(`\nNatija: ${passed} PASS, ${failed} FAIL`);
   await db.close();
