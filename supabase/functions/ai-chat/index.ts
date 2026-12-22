@@ -4,7 +4,8 @@
 // Secrets (kamida bittasi kerak):
 //   GEMINI_API_KEY  — Google AI Studio -> https://aistudio.google.com/apikey
 //   OPENAI_API_KEY  — OpenAI -> https://platform.openai.com/api-keys
-// Ixtiyoriy: GEMINI_MODEL (standart: gemini-2.5-flash), OPENAI_MODEL (standart: gpt-4o-mini).
+// Ixtiyoriy: GEMINI_MODEL, OPENAI_MODEL (standart: gpt-4o-mini).
+// Gemini modellari tartib bilan sinaladi: gemini-3.5-flash-lite, gemini-2.5-flash-lite, gemini-2.0-flash.
 //
 // Tartib: avval Gemini sinaladi; u ishlamasa (kalit yo'q, limit, xato) OpenAI ga o'tadi.
 // So'rov:  POST /functions/v1/ai-chat  { "messages": [{ "role": "user" | "assistant", "content": "..." }] }
@@ -88,8 +89,34 @@ Deno.serve(async (req: Request) => {
   }
 });
 
+function geminiModels(): string[] {
+  const preferred = (Deno.env.get("GEMINI_MODEL") ?? "").trim();
+  const list = [
+    preferred,
+    "gemini-3.5-flash-lite",
+    "gemini-2.5-flash-lite",
+    "gemini-2.0-flash",
+  ].filter((m) => m.length > 0);
+  return [...new Set(list)];
+}
+
 async function askGemini(apiKey: string, messages: Msg[]): Promise<string> {
-  const model = (Deno.env.get("GEMINI_MODEL") ?? "").trim() || "gemini-2.5-flash";
+  let lastError: unknown = null;
+  for (const model of geminiModels()) {
+    try {
+      return await askGeminiModel(apiKey, messages, model);
+    } catch (e) {
+      lastError = e;
+      const msg = String((e as Error)?.message ?? e).toLowerCase();
+      // Model mavjud emas / eskirgan bo'lsa, keyingi modelni sinaymiz.
+      const retry = msg.includes("not found") || msg.includes("not available") || msg.includes("no longer") || msg.includes("deprecated") || msg.includes("unknown name");
+      if (!retry) throw e;
+    }
+  }
+  throw lastError ?? new Error("Gemini modeli ishlamadi");
+}
+
+async function askGeminiModel(apiKey: string, messages: Msg[], model: string): Promise<string> {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
   const res = await fetch(url, {
     method: "POST",
