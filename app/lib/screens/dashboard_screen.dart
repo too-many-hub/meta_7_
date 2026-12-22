@@ -201,7 +201,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
               const SizedBox(height: 12),
               Card(
                 child: ListTile(
-                  leading: const Icon(Icons.business),
+                  dense: true,
+                  visualDensity: VisualDensity.compact,
+                  leading: Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.primary.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Icon(Icons.business, size: 20, color: theme.colorScheme.primary),
+                  ),
                   title: Text(
                     d.centerName,
                     style: const TextStyle(fontWeight: FontWeight.w600),
@@ -216,27 +226,31 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 crossAxisCount: cols,
                 mainAxisSpacing: 10,
                 crossAxisSpacing: 10,
-                childAspectRatio: cols == 4 ? 1.9 : 1.55,
+                childAspectRatio: cols == 4 ? 2.45 : 1.75,
                 children: [
                   _StatCard(
                     label: "O'quvchilar",
                     value: d.studentCount,
                     icon: Icons.people_outline,
+                    tint: theme.colorScheme.primary,
                   ),
                   _StatCard(
                     label: "Guruhlar",
                     value: d.groupCount,
                     icon: Icons.groups_outlined,
+                    tint: theme.colorScheme.tertiary,
                   ),
                   _StatCard(
                     label: "Bugungi davomat",
                     value: d.todayCount,
                     icon: Icons.how_to_reg_outlined,
+                    tint: const Color(0xFF059669),
                   ),
                   _StatCard(
                     label: "Qurilmalar",
                     value: d.deviceCount,
                     icon: Icons.memory_outlined,
+                    tint: const Color(0xFF7C3AED),
                   ),
                 ],
               ),
@@ -289,43 +303,65 @@ class _StatCard extends StatelessWidget {
     required this.label,
     required this.value,
     required this.icon,
+    required this.tint,
   });
 
   final String label;
   final int value;
   final IconData icon;
+  final Color tint;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Container(
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.primary.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(10),
+      clipBehavior: Clip.antiAlias,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [tint.withValues(alpha: 0.14), Colors.white.withValues(alpha: 0.92)],
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: tint.withValues(alpha: 0.16),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(icon, size: 22, color: tint),
               ),
-              child: Icon(icon, size: 20, color: theme.colorScheme.primary),
-            ),
-            const Spacer(),
-            Text(
-              "$value",
-              style: theme.textTheme.headlineSmall
-                  ?.copyWith(fontWeight: FontWeight.bold),
-            ),
-            Text(
-              label,
-              style: theme.textTheme.bodySmall,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ],
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Text(
+                      "$value",
+                      style: theme.textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.w800,
+                        color: tint,
+                        height: 1.05,
+                      ),
+                    ),
+                    Text(
+                      label,
+                      style: theme.textTheme.bodySmall,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
