@@ -11,7 +11,7 @@ from aiogram.types import BotCommand
 from config import load_config
 from db import DB
 from handlers import router
-from notifications import poll_attendance
+from notifications import poll_attendance, poll_voids
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 logger = logging.getLogger("meta7bot")
@@ -38,11 +38,13 @@ async def main() -> None:
     )
 
     poller = asyncio.create_task(poll_attendance(bot, db, cfg.poll_interval))
+    void_poller = asyncio.create_task(poll_voids(bot, db, cfg.poll_interval))
     logger.info("Bot ishga tushdi")
     try:
         await dp.start_polling(bot)
     finally:
         poller.cancel()
+        void_poller.cancel()
         await db.close()
         await bot.session.close()
 
