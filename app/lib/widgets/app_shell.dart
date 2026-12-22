@@ -44,18 +44,27 @@ class _AppShellState extends State<AppShell> {
       return Row(
         children: [
           SafeArea(
-            child: NavigationRail(
-              selectedIndex: safeIndex,
-              onDestinationSelected: _select,
-              labelType: NavigationRailLabelType.all,
-              destinations: [
-                for (final it in widget.items)
-                  NavigationRailDestination(
-                    icon: Icon(it.icon),
-                    selectedIcon: Icon(it.selected),
-                    label: Text(it.label),
+            child: LayoutBuilder(
+              builder: (context, constraints) => SingleChildScrollView(
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                  child: IntrinsicHeight(
+                    child: NavigationRail(
+                      selectedIndex: safeIndex,
+                      onDestinationSelected: _select,
+                      labelType: NavigationRailLabelType.all,
+                      destinations: [
+                        for (final it in widget.items)
+                          NavigationRailDestination(
+                            icon: Icon(it.icon),
+                            selectedIcon: Icon(it.selected),
+                            label: Text(it.label),
+                          ),
+                      ],
+                    ),
                   ),
-              ],
+                ),
+              ),
             ),
           ),
           const VerticalDivider(width: 1),
