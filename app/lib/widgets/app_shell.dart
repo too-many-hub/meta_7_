@@ -1,5 +1,7 @@
 import "package:flutter/material.dart";
 
+import "../theme.dart";
+
 class ShellItem {
   const ShellItem({required this.icon, required this.selected, required this.label});
 
@@ -23,6 +25,12 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   int _index = 0;
 
+  void _select(int i) {
+    // Bo'lim almashganda yuqorida to'plangan qor supurilib tushadi.
+    AppThemes.sweep();
+    setState(() => _index = i);
+  }
+
   @override
   Widget build(BuildContext context) {
     final safeIndex = _index.clamp(0, widget.pages.length - 1);
@@ -35,7 +43,7 @@ class _AppShellState extends State<AppShell> {
           SafeArea(
             child: NavigationRail(
               selectedIndex: safeIndex,
-              onDestinationSelected: (i) => setState(() => _index = i),
+              onDestinationSelected: _select,
               labelType: NavigationRailLabelType.all,
               destinations: [
                 for (final it in widget.items)
@@ -58,7 +66,7 @@ class _AppShellState extends State<AppShell> {
       body: body,
       bottomNavigationBar: NavigationBar(
         selectedIndex: safeIndex,
-        onDestinationSelected: (i) => setState(() => _index = i),
+        onDestinationSelected: _select,
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         destinations: [
           for (final it in widget.items)
