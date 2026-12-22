@@ -6,6 +6,8 @@
 //   OPENAI_API_KEY  — OpenAI -> https://platform.openai.com/api-keys
 // Ixtiyoriy: GEMINI_MODEL, OPENAI_MODEL (standart: gpt-4o-mini).
 // Gemini modellari tartib bilan sinaladi: gemini-3.5-flash-lite, gemini-2.5-flash-lite, gemini-2.0-flash.
+// Agar ularning bari ishlamasa, Google'dagi mavjud modellar ro'yxatidan mosini tanlaydi.
+// Versiya: v3 (2026-12-22) — javobda "v": 3 qaytadi; eski kodda bu maydon yo'q.
 //
 // Tartib: avval Gemini sinaladi; u ishlamasa (kalit yo'q, limit, xato) OpenAI ga o'tadi.
 // So'rov:  POST /functions/v1/ai-chat  { "messages": [{ "role": "user" | "assistant", "content": "..." }] }
@@ -63,7 +65,7 @@ Deno.serve(async (req: Request) => {
     if (geminiKey) {
       try {
         const reply = await askGemini(geminiKey, messages);
-        if (reply) return json({ reply, provider: "gemini" }, 200);
+        if (reply) return json({ reply, provider: "gemini", v: 3 }, 200);
         errors.push("Gemini bo'sh javob qaytardi");
       } catch (e) {
         errors.push("Gemini: " + String((e as Error)?.message ?? e));
@@ -73,7 +75,7 @@ Deno.serve(async (req: Request) => {
     if (openaiKey) {
       try {
         const reply = await askOpenai(openaiKey, messages);
-        if (reply) return json({ reply, provider: "openai" }, 200);
+        if (reply) return json({ reply, provider: "openai", v: 3 }, 200);
         errors.push("OpenAI bo'sh javob qaytardi");
       } catch (e) {
         errors.push("OpenAI: " + String((e as Error)?.message ?? e));
@@ -81,7 +83,7 @@ Deno.serve(async (req: Request) => {
     }
 
     return json(
-      { error: "AI javob bermadi. " + errors.join(" | ").slice(0, 400) },
+      { error: "AI javob bermadi (v3). " + errors.join(" | ").slice(0, 400) },
       502,
     );
   } catch (e) {
@@ -102,18 +104,70 @@ function geminiModels(): string[] {
 
 async function askGemini(apiKey: string, messages: Msg[]): Promise<string> {
   let lastError: unknown = null;
-  for (const model of geminiModels()) {
+  const tried = new Set<string>();
+  const attempt = async (model: string): Promise<string> => {
+    tried.add(model);
     try {
       return await askGeminiModel(apiKey, messages, model);
     } catch (e) {
       lastError = e;
       const msg = String((e as Error)?.message ?? e).toLowerCase();
-      // Model mavjud emas / eskirgan bo'lsa, keyingi modelni sinaymiz.
-      const retry = msg.includes("not found") || msg.includes("not available") || msg.includes("no longer") || msg.includes("deprecated") || msg.includes("unknown name");
-      if (!retry) throw e;
+      // Model mavjud emas / eskirgan / bu turdagi so'rovni qo'llamasa,
+      // keyingi modelni sinaymiz. Kalit xatosi bo'lsa darhol to'xtaymiz.
+      const modelIssue = msg.includes("not found") || msg.includes("not available") ||
+        msg.includes("no longer") || msg.includes("deprecated") ||
+        msg.includes("unknown name") || msg.includes("not supported") ||
+        msg.includes("does not support");
+      if (!modelIssue) throw e;
+      return "";
     }
+  };
+  for (const model of geminiModels()) {
+    if (tried.has(model)) continue;
+    const reply = await attempt(model);
+    if (reply) return reply;
+  }
+  // Zaxira: Google'dan hozir mavjud modellarni so'rab, mosini sinaymiz.
+  // Shu tariqa kelajakda model nomi o'zgarsa ham ilova ishlashda davom etadi.
+  let discovered: string[] = [];
+  try {
+    discovered = await listGeminiModels(apiKey);
+  } catch (_) {
+    // Ro'yxatni ololmasak, oxirgi xatoni qaytaramiz.
+  }
+  for (const model of discovered) {
+    if (tried.has(model)) continue;
+    const reply = await attempt(model);
+    if (reply) return reply;
   }
   throw lastError ?? new Error("Gemini modeli ishlamadi");
+}
+
+/// Google'dagi mavjud generateContent modellaridan eng mos 3 tasini tanlaydi.
+async function listGeminiModels(apiKey: string): Promise<string[]> {
+  const res = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`,
+  );
+  if (!res.ok) throw new Error(`modellar ro'yxati xatosi (${res.status})`);
+  const data = await res.json().catch(() => ({}));
+  const models: any[] = Array.isArray(data?.models) ? data.models : [];
+  const names = models
+    .filter((m) => Array.isArray(m?.supportedGenerationMethods) && m.supportedGenerationMethods.includes("generateContent"))
+    .map((m) => String(m?.name ?? "").replace(/^models\//, ""))
+    .filter((n) => n.length > 0 && !n.includes("embedding") && !n.includes("image") && !n.includes("tts"));
+  names.sort((a, b) => modelScore(b) - modelScore(a));
+  return names.slice(0, 3);
+}
+
+function modelScore(name: string): number {
+  let s = 0;
+  if (name.includes("3.5-flash-lite")) s += 100;
+  if (name.includes("flash-latest")) s += 95;
+  if (name.includes("flash-lite")) s += 80;
+  if (name.includes("flash")) s += 60;
+  if (name.includes("3")) s += 30;
+  if (name.includes("2.5")) s += 20;
+  return s;
 }
 
 async function askGeminiModel(apiKey: string, messages: Msg[], model: string): Promise<string> {
