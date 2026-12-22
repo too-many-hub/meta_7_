@@ -524,7 +524,38 @@ class _Flake {
   final double sway;
 }
 
-final List<_Flake> _snowFlakes = _makeFlakes(130);
+final List<_Flake> _snowFlakes = _makeFlakes(110);
+
+/// Supurish paytida qatlamdan ajralib tushadigan mayin qor bo'laklari.
+class _Clump {
+  const _Clump(this.fx, this.delay, this.fall, this.size, this.sway, this.speed, this.phase);
+
+  final double fx; // 0..1 (ekran kengligi bo'ylab)
+  final double delay; // supurish boshlangandan keyingi kechikish (s)
+  final double fall; // tushish davomiyligi (s)
+  final double size;
+  final double sway;
+  final double speed; // 0.55..1.25 (tushish masofasi)
+  final double phase;
+}
+
+final List<_Clump> _snowClumps = _makeClumps(90);
+
+List<_Clump> _makeClumps(int count) {
+  final rnd = math.Random(41);
+  return List<_Clump>.generate(count, (_) {
+    final fx = rnd.nextDouble();
+    return _Clump(
+      fx,
+      fx * 0.35 + rnd.nextDouble() * 0.35,
+      1.25 + rnd.nextDouble() * 0.8,
+      2.2 + rnd.nextDouble() * 4.6,
+      10 + rnd.nextDouble() * 30,
+      0.55 + rnd.nextDouble() * 0.7,
+      rnd.nextDouble() * math.pi * 2,
+    );
+  });
+}
 
 List<_Flake> _makeFlakes(int count) {
   final rnd = math.Random(23);
@@ -557,8 +588,8 @@ class _WeatherPainter extends CustomPainter {
   final ValueNotifier<int> frame;
   final bool night;
 
-  static const double _sweepDuration = 1.6; // sekund
-  static const double _growSeconds = 45; // qor qancha vaqtda to'liq to'planadi
+  static const double _sweepDuration = 2.9; // sekund
+  static const double _growSeconds = 35; // qor qancha vaqtda to'liq to'planadi
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -572,140 +603,165 @@ class _WeatherPainter extends CustomPainter {
     }
   }
 
-  // ---------- Qish: yumshoq, haqiqiy qor ----------
+  // ---------- Qish: mayin, haqiqiy qor ----------
 
   void _paintSnow(Canvas canvas, Size size, double now, double since, bool night) {
     final w = size.width;
     final h = size.height;
-    final span = h + 60;
+    final span = h + 80;
 
-    // Yengil shamol: butun qor biroz yon tomonga suzadi.
-    final wind = math.sin(now * 0.11) * 24 + math.sin(now * 0.037) * 12;
+    // Yengil shamol: butun qor ohista yon tomonga suzadi.
+    final wind = math.sin(now * 0.085) * 22 + math.sin(now * 0.029) * 12;
 
-    // 1. Tushayotgan qor parchalari: uzoqdagilari mayda va sekin,
-    //    yaqindagilari yirikroq va tezroq (chuqurlik hissi).
+    // 1. Tushayotgan mayin qor: sekin, yumshoq, cheti xira.
     for (final f in _snowFlakes) {
       final d = f.depth;
-      final speed = 16 + d * 76;
-      final radius = 0.9 + d * 2.8;
-      final alpha = ((night ? 0.55 : 0.42) + d * (night ? 0.40 : 0.42)).clamp(0.0, 1.0).toDouble();
-      final swayAmp = 10 + d * 34;
-      final y = ((f.y * span + now * speed + d * 220) % span) - 30;
+      final speed = 9 + d * 34; // px/s — ohista tushadi
+      final radius = 1.0 + d * 2.7;
+      final alpha = ((night ? 0.36 : 0.38) + d * 0.38).clamp(0.0, 0.9).toDouble();
+      final swayAmp = 7 + d * 22;
+      final y = ((f.y * span + now * speed + d * 160) % span) - 40;
       final x = _wrapX(
-        f.x * w + wind * (0.35 + d) + math.sin(now * f.freq + f.phase) * swayAmp,
+        f.x * w + wind * (0.3 + d * 0.7) + math.sin(now * f.freq + f.phase) * swayAmp,
         w,
       );
-      _softFlake(canvas, Offset(x, y), radius, alpha, d);
+      _softFlake(canvas, Offset(x, y), radius, alpha, d, night);
     }
 
-    // 2. Yuqori chetda to'plangan qor qatlami (bo'limlar ustida).
+    // 2. Yuqori chetda to'plangan yumshoq qor qatlami.
     final double grow =
         ((since.isNaN ? 0.0 : since) / _growSeconds).clamp(0.0, 1.0).toDouble();
     final double sweepT = since.isNaN ? 99.0 : since;
-    final sweeping = sweepT >= 0 && sweepT < _sweepDuration + 0.35;
+    final bool sweeping = sweepT >= 0 && sweepT < _sweepDuration;
+
+    // Bo'lim almashganda qatlam qattiq jism bo'lib siljimaydi: u asta-sekin
+    // bo'shashadi (balandligi kamayadi), bo'laklari esa mayin qor bo'lib
+    // pastga suzib tushadi.
+    final double release = sweeping
+        ? Curves.easeInOutCubic
+            .transform((sweepT / _sweepDuration * 1.6).clamp(0.0, 1.0).toDouble())
+        : 0.0;
+    final double bankGrow = grow * (1.0 - release);
 
     double heightAt(double x) {
       final u = x / w;
-      final lump = 0.58 +
-          0.25 * math.sin(u * 11.0 + 1.3) +
-          0.12 * math.sin(u * 27.0 + 0.4) +
-          0.05 * math.sin(u * 63.0 + 2.0);
-      final double l = lump.clamp(0.16, 1.0).toDouble();
-      return 2.0 + (7.0 + 27.0 * grow) * l;
+      final lump = 0.60 +
+          0.24 * math.sin(u * 8.0 + 1.3) +
+          0.13 * math.sin(u * 21.0 + 0.4) +
+          0.06 * math.sin(u * 53.0 + 2.0);
+      final double l = lump.clamp(0.18, 1.0).toDouble();
+      return 2.0 + (8.0 + 25.0 * bankGrow) * l;
     }
 
-    // Supurish: chapdan o'ngga qarab qatlam tezlashib pastga tushadi.
-    double offsetAt(double x) {
-      if (!sweeping) return 0;
-      final double delay = (x / w) * 0.28;
-      final double t =
-          ((sweepT - delay) / (_sweepDuration - 0.28)).clamp(0.0, 1.0).toDouble();
-      return t * t * (h + 140);
-    }
+    if (bankGrow > 0.01) {
+      Path bankPath(double shiftY) {
+        const steps = 40;
+        final bottom = <Offset>[];
+        for (var i = 0; i <= steps; i++) {
+          final x = w * i / steps;
+          bottom.add(Offset(x, shiftY + heightAt(x)));
+        }
+        final p = Path()
+          ..moveTo(0, shiftY - 2)
+          ..lineTo(w, shiftY - 2);
+        for (final o in bottom.reversed) {
+          p.lineTo(o.dx, o.dy);
+        }
+        p.close();
+        return p;
+      }
 
-    Path bankPath(double shiftY) {
-      const steps = 30;
-      final bottom = <Offset>[];
-      final top = <Offset>[];
-      for (var i = 0; i <= steps; i++) {
-        final x = w * i / steps;
-        final off = offsetAt(x) + shiftY;
-        bottom.add(Offset(x, off + heightAt(x)));
-        top.add(Offset(x, off));
-      }
-      final p = Path()..moveTo(top.first.dx, top.first.dy);
-      for (final o in top.skip(1)) {
-        p.lineTo(o.dx, o.dy);
-      }
-      for (final o in bottom.reversed) {
-        p.lineTo(o.dx, o.dy);
-      }
-      p.close();
-      return p;
-    }
-
-    // Qatlam ostidagi yumshoq ko'k soya (qor qatlamiga hajm beradi).
-    canvas.drawPath(
-      bankPath(3.5),
-      Paint()
-        ..color = Color(0xFF3B82F6).withValues(alpha: night ? 0.22 : 0.14)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 9),
-    );
-    // Qorning o'zi: cheti yumshoq, yumaloq bo'lakli.
-    canvas.drawPath(
-      bankPath(0),
-      Paint()
-        ..color = Colors.white.withValues(alpha: night ? 0.96 : 0.98)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.1),
-    );
-    // Ustki qirrada yumshoq kichik do'mboqchalar.
-    final bumpRnd = math.Random(13);
-    final bumps = (w / 26).floor().clamp(8, 60).toInt();
-    for (var i = 0; i < bumps; i++) {
-      final bx = (i + bumpRnd.nextDouble() * 0.8) * w / bumps;
-      final by = offsetAt(bx) + heightAt(bx) - 1.0;
-      final br = 2.0 + bumpRnd.nextDouble() * 3.4;
-      canvas.drawCircle(
-        Offset(bx, by),
-        br,
+      // Qatlam ostidagi yumshoq ko'k soya (qorga hajm beradi).
+      canvas.drawPath(
+        bankPath(5),
         Paint()
-          ..color = Colors.white.withValues(alpha: 0.95)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.4),
+          ..color = const Color(0xFF3B82F6).withValues(alpha: night ? 0.18 : 0.12)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 14),
       );
+      // Qorning o'zi: cheti mayin, kukun kabi.
+      canvas.drawPath(
+        bankPath(0),
+        Paint()
+          ..color = Colors.white.withValues(alpha: night ? 0.94 : 0.97)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4.0),
+      );
+      // Pastki qirrada yumaloq, mayin do'mboqchalar.
+      final puffRnd = math.Random(13);
+      final puffs = (w / 30).floor().clamp(8, 48).toInt();
+      for (var i = 0; i < puffs; i++) {
+        final bx = (i + 0.2 + puffRnd.nextDouble() * 0.6) * w / puffs;
+        final by = heightAt(bx) - 1.0;
+        final br = 2.5 + puffRnd.nextDouble() * 4.5;
+        _puff(canvas, Offset(bx, by), br, 0.84, night);
+      }
     }
 
-    // Supurish paytida qatlamdan uzilib tushayotgan yumshoq qor bo'laklari.
+    // 3. Supurish: to'plangan qor bo'laklarga ajralib, mayin qor kabi
+    //    ohista pastga suzib tushadi va yo'lda xiralashib yo'qoladi.
     if (sweeping) {
-      final clumpRnd = math.Random(29);
-      for (var j = 0; j < 26; j++) {
-        final px = (j + 0.5) / 26 * w + (clumpRnd.nextDouble() - 0.5) * 24;
-        final double delay = (j / 26) * 0.28 + 0.12;
-        final double lt = ((sweepT - delay) / 1.1).clamp(0.0, 1.0).toDouble();
-        if (lt <= 0) continue;
-        final py = lt * lt * (h + 130) + heightAt(px) + 2;
-        _softFlake(canvas, Offset(px, py), 1.2 + clumpRnd.nextDouble() * 2.2, 0.9, 0.6);
+      for (final c in _snowClumps) {
+        final double lt = (sweepT - c.delay) / c.fall;
+        if (lt <= 0 || lt >= 1) continue;
+        final fadeIn = (lt / 0.10).clamp(0.0, 1.0).toDouble();
+        final fadeOut = (1.0 - (lt - 0.55) / 0.45).clamp(0.0, 1.0).toDouble();
+        final fade = fadeIn * fadeOut;
+        if (fade <= 0.01) continue;
+        // Sekin boshlanib, ohista tezlashadi (mayin qor kabi).
+        final fall = lt * lt * 0.35 + lt * 0.65;
+        final x = c.fx * w + math.sin(lt * math.pi * 2.2 + c.phase) * c.sway * lt;
+        final startY = 6 + 10 * bankGrow;
+        final y = startY + fall * (h + 40) * c.speed;
+        final r = c.size * (0.85 + 0.35 * lt);
+        final a = fade * (night ? 0.9 : 0.85);
+        // Bo'lak bir nechta yumshoq parchalardan iborat.
+        _puff(canvas, Offset(x - r * 0.8, y + r * 0.4), r * 0.7, a * 0.7, night);
+        _puff(canvas, Offset(x + r * 0.7, y - r * 0.2), r * 0.6, a * 0.62, night);
+        _puff(canvas, Offset(x, y), r, a, night);
       }
     }
   }
 
-  /// Yumshoq qor parchasi: keng xira nur + oq yumaloq yadro.
-  void _softFlake(Canvas canvas, Offset c, double r, double alpha, double depth) {
-    // Yengil ko'k-kulrang nur: kunduzgi och fonda ham qor ko'rinadi.
+  /// Yumshoq qor parchasi: oq, cheti xira; atrofida juda yengil sovuq nur.
+  void _softFlake(Canvas canvas, Offset c, double r, double alpha, double depth, bool night) {
+    // Atrofdagi juda yengil sovuq nur (parchani fondan ajratadi, lekin
+    // qattiq "chiroq" bo'lib ko'rinmaydi).
     canvas.drawCircle(
       c,
-      r * 2.4,
+      r * 1.9,
       Paint()
-        ..color = (night ? const Color(0xFFBFDBFE) : const Color(0xFF7FA8E8))
-            .withValues(alpha: (night ? 0.14 : 0.18) * alpha)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 1.5 + 0.5),
+        ..color = (night ? const Color(0xFFCFE3FF) : const Color(0xFF9DBBEF))
+            .withValues(alpha: (night ? 0.08 : 0.12) * alpha)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 1.5),
     );
-    // Oq yadro, cheti xira (yaqindagi yirik parchalarda yana yumshoqroq).
+    // Oq yadro: cheti keng xira, o'lchami chuqurlikka qarab.
+    canvas.drawCircle(
+      c,
+      r * 0.92,
+      Paint()
+        ..color = Colors.white.withValues(alpha: alpha)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * (0.55 + depth * 0.35)),
+    );
+  }
+
+  /// Mayin qor bo'lagi (kichik yumshoq bulutcha).
+  void _puff(Canvas canvas, Offset c, double r, double alpha, bool night) {
+    final a = alpha.clamp(0.0, 1.0).toDouble();
+    // Kunduzgi och fonda bo'lak ko'rinishi uchun juda yengil sovuq soya.
+    if (!night) {
+      canvas.drawCircle(
+        c.translate(0, r * 0.35),
+        r * 1.05,
+        Paint()
+          ..color = const Color(0xFF93B4EC).withValues(alpha: 0.20 * a)
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 0.85),
+      );
+    }
     canvas.drawCircle(
       c,
       r,
       Paint()
-        ..color = Colors.white.withValues(alpha: alpha)
-        ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * (0.45 + depth * 0.35)),
+        ..color = Colors.white.withValues(alpha: a)
+        ..maskFilter = MaskFilter.blur(BlurStyle.normal, r * 0.75),
     );
   }
 
