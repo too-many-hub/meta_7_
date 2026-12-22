@@ -420,7 +420,7 @@ class _TeacherHomeState extends State<_TeacherHome> {
     final groups = await c.from("groups").select("id, name, room").order("name");
     final recent = await c
         .from("attendance")
-        .select("id, kind, scanned_at, students(full_name)")
+        .select("id, kind, scanned_at, voided_at, void_reason, students(full_name)")
         .order("scanned_at", ascending: false)
         .limit(20);
     return _TeacherData(groups: groups, recent: recent);
@@ -564,7 +564,7 @@ class _StudentHomeState extends State<_StudentHome> {
     if (me != null) {
       att = await c
           .from("attendance")
-          .select("id, kind, scanned_at")
+          .select("id, kind, scanned_at, voided_at, void_reason")
           .order("scanned_at", ascending: false)
           .limit(50);
     }
@@ -648,6 +648,8 @@ class _StudentHomeState extends State<_StudentHome> {
                       name: "",
                       kind: row["kind"]?.toString(),
                       scannedAt: row["scanned_at"],
+                      voided: row["voided_at"] != null,
+                      voidReason: row["void_reason"]?.toString(),
                     ),
                   ),
               ],
