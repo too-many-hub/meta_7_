@@ -26,8 +26,11 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
   List<Map<String, dynamic>> _rows = [];
   bool _loading = true;
   String? _error;
+  bool _linking = false;
 
   bool get _canVoid => widget.role != "student";
+  bool get _canLinkReport =>
+      widget.role == "owner" || widget.role == "admin";
 
   @override
   void initState() {
@@ -45,7 +48,8 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     try {
       final data = await Supabase.instance.client
           .from("attendance")
-          .select("id, kind, scanned_at, voided_at, void_reason, students(full_name)")
+          .select(
+              "id, kind, scanned_at, voided_at, void_reason, verification_status, verification_attempts, students(full_name)")
           .eq("center_id", widget.centerId)
           .order("scanned_at", ascending: false)
           .limit(200);
@@ -125,6 +129,60 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(msg)));
   }
 
+  Future<void> _linkReport() async {
+    if (_linking) return;
+    setState(() => _linking = true);
+    try {
+      final res = await Supabase.instance.client.rpc("create_report_link_code");
+      final map = res is Map ? Map<String, dynamic>.from(res) : <String, dynamic>{};
+      if (!mounted) return;
+      if (map["status"] != "ok") {
+        _snack("Kod yaratib bo'lmadi. Faqat markaz egasi yoki direktori uchun.");
+        return;
+      }
+      final code = map["code"]?.toString() ?? "";
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text("Hisobotni ulash"),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                "Telegram botni oching va shu buyruqni yuboring:",
+              ),
+              const SizedBox(height: 12),
+              SelectableText(
+                "/ulash $code",
+                style: const TextStyle(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 1,
+                ),
+              ),
+              const SizedBox(height: 12),
+              const Text(
+                "Kod 15 daqiqa amal qiladi va bir marta ishlatiladi. "
+                "Ulangan chatga har kuni 09:05 da 07:00–09:00 orasida kelganlar ro'yxati yuboriladi.",
+              ),
+            ],
+          ),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text("Tushunarli"),
+            ),
+          ],
+        ),
+      );
+    } catch (e) {
+      _snack(errorText(e));
+    } finally {
+      if (mounted) setState(() => _linking = false);
+    }
+  }
+
   String _voidError(String? code) {
     switch (code) {
       case "reason_required":
@@ -164,11 +222,31 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                             physics: const AlwaysScrollableScrollPhysics(),
                             padding: const EdgeInsets.all(16),
                             children: [
+                              if (_canLinkReport) ...[
+                                Card(
+                                  margin: const EdgeInsets.only(bottom: 12),
+                                  child: ListTile(
+                                    leading: const Icon(Icons.telegram),
+                                    title: const Text("7:00–9:00 hisoboti"),
+                                    subtitle: const Text(
+                                      "Har kuni 09:05 da kelganlar ro'yxati Telegram botga yuboriladi. Ulash uchun bosing.",
+                                    ),
+                                    trailing: _linking
+                                        ? const SizedBox(
+                                            width: 18,
+                                            height: 18,
+                                            child: CircularProgressIndicator(strokeWidth: 2),
+                                          )
+                                        : const Icon(Icons.chevron_right),
+                                    onTap: _linking ? null : _linkReport,
+                                  ),
+                                ),
+                              ],
                               if (_canVoid)
                                 Padding(
                                   padding: const EdgeInsets.only(bottom: 12),
                                   child: Text(
-                                    "Xato yozuvni bekor qilish uchun yozuv yonidagi ⛔ tugmasini bosing.",
+                                    "Xatoni qo'lda bekor qilish uchun ⛔ tugmasini bosing. Yuz tasdiqlanmagan yozuvlar 2 daqiqadan keyin o'zi bekor qilinadi.",
                                     style: theme.textTheme.bodySmall,
                                   ),
                                 ),

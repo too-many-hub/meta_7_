@@ -1,4 +1,7 @@
+import "dart:typed_data";
+
 import "package:flutter/material.dart";
+import "package:image_picker/image_picker.dart";
 import "package:supabase_flutter/supabase_flutter.dart";
 
 import "../errors.dart";
@@ -76,7 +79,7 @@ class _StudentsScreenState extends State<StudentsScreen> {
       final students = await c
           .from("students")
           .select(
-              "id, full_name, student_code, nfc_uid, parent_name, parent_phone, is_active, group_students(groups(id, name))")
+              "id, full_name, student_code, nfc_uid, parent_name, parent_phone, is_active, face_photo_path, group_students(groups(id, name))")
           .eq("center_id", widget.centerId)
           .order("full_name");
       final groups = await c
@@ -272,6 +275,7 @@ class _StudentCard extends StatelessWidget {
         .map((v) => (v ?? "").toString().trim())
         .where((v) => v.isNotEmpty)
         .join(" · ");
+    final hasFace = (student["face_photo_path"] ?? "").toString().trim().isNotEmpty;
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
       child: ListTile(
@@ -320,6 +324,13 @@ class _StudentCard extends StatelessWidget {
             ),
             if (groups.isNotEmpty) Text("Guruh: ${groups.join(", ")}"),
             if (parent.isNotEmpty) Text("Ota-ona: $parent"),
+            Text(
+              hasFace ? "Yuz rasmi: bor" : "Yuz rasmi: yo'q (yuz bilan kirish uchun kerak)",
+              style: TextStyle(
+                fontSize: 12,
+                color: hasFace ? Colors.green.shade700 : Colors.orange.shade800,
+              ),
+            ),
           ],
         ),
         trailing: PopupMenuButton<String>(
@@ -384,6 +395,9 @@ class _StudentFormDialogState extends State<_StudentFormDialog> {
   bool _saving = false;
   String? _error;
   List<String> _recentCards = [];
+  Uint8List? _photoBytes;
+  String? _existingPhotoPath;
+  bool _picking = false;
 
   @override
   void initState() {
@@ -398,6 +412,7 @@ class _StudentFormDialogState extends State<_StudentFormDialog> {
     _parentPhone =
         TextEditingController(text: s?["parent_phone"]?.toString() ?? "");
     _active = s == null ? true : s["is_active"] == true;
+    _existingPhotoPath = (s?["face_photo_path"] ?? "").toString().trim();
     _selectedGroups = {};
     final links = s?["group_students"];
     if (links is List) {
@@ -435,6 +450,59 @@ class _StudentFormDialogState extends State<_StudentFormDialog> {
       setState(() => _recentCards = list);
     } catch (_) {
       // Karta ro'yxatini olmasa ham forma ishlayveradi.
+    }
+  }
+
+  Future<void> _pickPhoto() async {
+    if (_picking) return;
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.camera_alt_outlined),
+              title: const Text("Kameradan olish"),
+              subtitle: const Text("O'quvchi kameraga to'g'ri qarashi kerak"),
+              onTap: () => Navigator.of(ctx).pop(ImageSource.camera),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text("Galereyadan tanlash"),
+              onTap: () => Navigator.of(ctx).pop(ImageSource.gallery),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+    if (source == null || !mounted) return;
+    setState(() => _picking = true);
+    try {
+      final file = await ImagePicker().pickImage(
+        source: source,
+        preferredCameraDevice: CameraDevice.front,
+        maxWidth: 1024,
+        maxHeight: 1024,
+        imageQuality: 85,
+      );
+      if (file == null) return;
+      final bytes = await file.readAsBytes();
+      if (!mounted) return;
+      if (bytes.length > 5 * 1024 * 1024) {
+        setState(() => _error = "Rasm hajmi 5 MB dan oshmasin.");
+        return;
+      }
+      setState(() {
+        _photoBytes = bytes;
+        _error = null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _error = "Rasmni tanlab bo'lmadi: $e");
+    } finally {
+      if (mounted) setState(() => _picking = false);
     }
   }
 
@@ -481,6 +549,18 @@ class _StudentFormDialogState extends State<_StudentFormDialog> {
         studentId = existing["id"].toString();
         payload.remove("center_id");
         await c.from("students").update(payload).eq("id", studentId);
+      }
+      if (_photoBytes != null) {
+        final path = "${widget.centerId}/$studentId.jpg";
+        await c.storage.from("student-faces").uploadBinary(
+              path,
+              _photoBytes!,
+              fileOptions: const FileOptions(
+                contentType: "image/jpeg",
+                upsert: true,
+              ),
+            );
+        await c.from("students").update({"face_photo_path": path}).eq("id", studentId);
       }
       await c.from("group_students").delete().eq("student_id", studentId);
       if (_selectedGroups.isNotEmpty) {
@@ -561,7 +641,63 @@ class _StudentFormDialogState extends State<_StudentFormDialog> {
                     }).toList(),
                   ),
                 ],
-                const SizedBox(height: 12),
+                const SizedBox(height: 14),
+                Text("Yuz rasmi (yuz bilan kirish uchun)", style: theme.textTheme.labelLarge),
+                const SizedBox(height: 4),
+                Text(
+                  "Bir kishilik, yaxshi yoritilgan, to'g'ri qaragan rasm bo'lsin. Rasm bo'lmasa, NFC yozuvi 2 daqiqadan keyin bekor qilinadi.",
+                  style: theme.textTheme.bodySmall,
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    if (_photoBytes != null)
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: Image.memory(
+                          _photoBytes!,
+                          width: 64,
+                          height: 64,
+                          fit: BoxFit.cover,
+                        ),
+                      )
+                    else
+                      Icon(
+                        (_existingPhotoPath ?? "").isNotEmpty
+                            ? Icons.face
+                            : Icons.face_retouching_natural_outlined,
+                        size: 36,
+                        color: (_existingPhotoPath ?? "").isNotEmpty
+                            ? Colors.green.shade700
+                            : theme.colorScheme.onSurfaceVariant,
+                      ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        _photoBytes != null
+                            ? "Yangi rasm tanlandi (saqlaganda yuklanadi)"
+                            : ((_existingPhotoPath ?? "").isNotEmpty
+                                ? "Rasm yuklangan"
+                                : "Hozircha rasm yo'q"),
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: _picking ? null : _pickPhoto,
+                      icon: _picking
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.add_a_photo_outlined),
+                      label: Text((_photoBytes != null || (_existingPhotoPath ?? "").isNotEmpty)
+                          ? "Almashtirish"
+                          : "Rasm tanlash"),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
                 TextFormField(
                   controller: _parentName,
                   decoration: const InputDecoration(
