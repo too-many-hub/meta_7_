@@ -27,13 +27,13 @@ class Meta7App extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ValueListenableBuilder<SeasonTheme>(
-      valueListenable: AppThemes.notifier,
-      builder: (context, theme, _) {
+    return AnimatedBuilder(
+      animation: Listenable.merge([AppThemes.notifier, AppThemes.nightNotifier]),
+      builder: (context, _) {
         return MaterialApp(
           title: AppConfig.appName,
           debugShowCheckedModeBanner: false,
-          theme: AppThemes.light(),
+          theme: AppThemes.themeData(),
           home: const AuthGate(),
         );
       },
