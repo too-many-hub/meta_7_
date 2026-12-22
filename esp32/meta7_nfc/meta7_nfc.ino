@@ -69,6 +69,12 @@ String sendScan(const String &uid) {
 
   String body = String("{\"p_device_key\":\"") + DEVICE_KEY + "\",\"p_uid\":\"" + uid + "\"}";
   int code = http.POST(body);
+  if (code < 0) {
+    Serial.print("Ulanish xatosi: ");
+    Serial.println(http.errorToString(code));
+    Serial.print("WiFi holati: ");
+    Serial.println(WiFi.status());
+  }
   String response = http.getString();
   http.end();
 
@@ -101,7 +107,12 @@ void setup() {
   for (byte i = 0; i < 6; i++) key.keyByte[i] = 0xFF;
 
   Serial.println("meta_7_ NFC turniket tayyor");
-  ensureWifi();
+  if (ensureWifi()) {
+    Serial.print("WiFi ulandi. IP: ");
+    Serial.println(WiFi.localIP());
+  } else {
+    Serial.println("WiFi ulanmadi");
+  }
 }
 
 void loop() {
