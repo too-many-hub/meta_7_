@@ -101,6 +101,7 @@ async def poll_attendance(bot: Bot, db: DB, interval: float) -> None:
                     "select": "id,student_id,kind,scanned_at",
                     "notified": "eq.false",
                     "voided_at": "is.null",
+                    "verification_status": "eq.verified",
                     "order": "scanned_at.asc",
                     "limit": "50",
                 },
@@ -136,4 +137,16 @@ async def poll_voids(bot: Bot, db: DB, interval: float) -> None:
             raise
         except Exception:
             logger.exception("Bekor qilingan yozuvlarni tekshirishda xato")
+        await asyncio.sleep(interval)
+
+
+async def poll_expire(db: DB, interval: float) -> None:
+    """2 daqiqada yuz tasdiqlanmagan yozuvlarni avtomatik bekor qiladi."""
+    while True:
+        try:
+            await db.rpc("expire_pending_attendance", {"p_limit": 100})
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("Muddati o'tgan yozuvlarni bekor qilishda xato")
         await asyncio.sleep(interval)

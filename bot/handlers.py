@@ -5,12 +5,13 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from aiogram import F, Router
-from aiogram.filters import Command, CommandStart
+from aiogram.filters import Command, CommandObject, CommandStart
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import CallbackQuery, InlineKeyboardButton, InlineKeyboardMarkup, Message
 
 from db import DB
+from report import send_report
 
 router = Router()
 TZ = ZoneInfo("Asia/Tashkent")
@@ -81,7 +82,8 @@ async def cmd_start(message: Message, state: FSMContext) -> None:
         "/farzandlarim — farzandlar ro'yxati\n"
         "/davomat — oxirgi kelish/ketish yozuvlari\n"
         "/elonlar — markaz e'lonlari\n"
-        "/sozlamalar — bildirishnomalar",
+        "/sozlamalar — bildirishnomalar\n\n"
+        "Xodimlar uchun: /ulash KOD — 7:00–9:00 hisobotini ulash, /hisobot — hozir ko'rish.",
         reply_markup=link_kb(),
     )
 
@@ -325,10 +327,76 @@ async def on_notif_toggle(cb: CallbackQuery, db: DB) -> None:
     await cb.message.edit_text(settings_text(new_value), reply_markup=settings_kb(new_value))
 
 
+@router.message(Command("ulash"))
+async def cmd_link_report(message: Message, command: CommandObject, db: DB) -> None:
+    code = (command.args or "").strip()
+    if not code:
+        await message.answer(
+            "Ilovada <b>Boshqa → Davomat → Hisobotni ulash</b> bo'limidan 6 xonali kod oling, "
+            "keyin shu yerga yozing:\n<code>/ulash 123456</code>"
+        )
+        return
+    try:
+        res = await db.rpc(
+            "link_report_chat",
+            {"p_code": code, "p_telegram_user_id": message.from_user.id},
+        )
+    except Exception:
+        logging.getLogger("meta7bot").exception("Hisobotni ulashda xato")
+        await message.answer("Hozir ulab bo'lmadi. Birozdan keyin qayta urinib ko'ring.")
+        return
+    if not isinstance(res, dict) or res.get("status") != "ok":
+        code_msg = (res or {}).get("message") if isinstance(res, dict) else ""
+        reasons = {
+            "code_invalid": "Kod topilmadi. Kodni tekshirib qaytadan yozing.",
+            "code_used": "Bu kod avval ishlatilgan. Ilovadan yangi kod oling.",
+            "code_expired": "Kodning muddati tugagan. Ilovadan yangi kod oling.",
+            "not_allowed": "Bu kod faqat markaz egasi yoki direktori uchun.",
+        }
+        await message.answer("❌ " + reasons.get(code_msg, "Kod qabul qilinmadi. Yangi kod oling."))
+        return
+    await message.answer(
+        f"✅ Hisobot ulandi.\n"
+        f"🏢 Markaz: <b>{html.escape(str(res.get('center_name') or ''))}</b>\n"
+        f"👤 {html.escape(str(res.get('full_name') or ''))}\n\n"
+        "Har kuni <b>09:05</b> da 07:00–09:00 orasida kelganlar ro'yxati shu chatga yuboriladi.\n"
+        "Hozir ko'rish uchun: /hisobot"
+    )
+
+
+@router.message(Command("hisobot"))
+async def cmd_report(message: Message, db: DB) -> None:
+    links = await db.get(
+        "staff_telegram_links",
+        {
+            "select": "center_id",
+            "telegram_user_id": f"eq.{message.from_user.id}",
+            "is_active": "eq.true",
+        },
+    )
+    if not links:
+        await message.answer(
+            "Hisobot hali ulanmagan. Ilovada <b>Boshqa → Davomat → Hisobotni ulash</b> bo'limidan "
+            "kod olib, <code>/ulash KOD</code> deb yozing."
+        )
+        return
+    if message.bot is None:
+        return
+    for link in links:
+        await send_report(
+            message.bot,
+            db,
+            str(link["center_id"]),
+            only_chat_id=message.from_user.id,
+            force=True,
+        )
+
+
 @router.message(F.text)
 async def fallback(message: Message) -> None:
     await message.answer(
         "Buyruqni tanlang yoki farzandni bog'lash uchun tugmani bosing.\n"
-        "/boglash /farzandlarim /davomat /elonlar /sozlamalar",
+        "/boglash /farzandlarim /davomat /elonlar /sozlamalar\n"
+        "Xodimlar uchun: /ulash KOD /hisobot",
         reply_markup=link_kb(),
     )

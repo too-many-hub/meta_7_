@@ -8,6 +8,8 @@
 // Gemini modellari tartib bilan sinaladi: gemini-3.5-flash-lite, gemini-2.5-flash-lite, gemini-2.0-flash.
 // Agar ularning bari ishlamasa, Google'dagi mavjud modellar ro'yxatidan mosini tanlaydi.
 // Versiya: v3 (2026-12-22) — javobda "v": 3 qaytadi; eski kodda bu maydon yo'q.
+// Hisobot rejimi: { "mode": "report", "messages": [{ "role": "user", "content": "..." }] }
+//   — bot 07:00-09:00 kelganlar ro'yxatiga qisqa AI xulosa yozadi.
 //
 // Tartib: avval Gemini sinaladi; u ishlamasa (kalit yo'q, limit, xato) OpenAI ga o'tadi.
 // So'rov:  POST /functions/v1/ai-chat  { "messages": [{ "role": "user" | "assistant", "content": "..." }] }
@@ -31,6 +33,13 @@ const SYSTEM_PROMPT = [
   "Javoblar juda uzun bo'lmasin: odatda 150-250 so'z yetarli. Kerak bo'lsa ro'yxat va formulalardan foydalan.",
 ].join(" ");
 
+const REPORT_PROMPT = [
+  "Sen meta_7_ o'quv markazining yordamchisisan. Senga ertalab 07:00-09:00 orasida kelgan o'quvchilar ro'yxati beriladi.",
+  "O'zbek tilida (lotin yozuvida), qisqa va aniq 2-3 gapdan iborat xulosa yoz.",
+  "Faqat ro'yxatdagi ma'lumotga tayan: jami nechta o'quvchi kelgani, qaysi guruhlarda ko'proq ekani yoki nechida kelgani haqida ayt.",
+  "Ro'yxatda yo'q ma'lumotni o'ylab topma. Ismlarni takrorlab uzun ro'yxat yozma. HTML ishlatma.",
+].join(" ");
+
 type Msg = { role: "user" | "assistant"; content: string };
 
 Deno.serve(async (req: Request) => {
@@ -52,6 +61,9 @@ Deno.serve(async (req: Request) => {
       return json({ error: "Xabar bo'sh." }, 400);
     }
 
+    const isReport = body?.mode === "report";
+    const systemPrompt = isReport ? REPORT_PROMPT : SYSTEM_PROMPT;
+
     const geminiKey = (Deno.env.get("GEMINI_API_KEY") ?? "").trim();
     const openaiKey = (Deno.env.get("OPENAI_API_KEY") ?? "").trim();
     if (!geminiKey && !openaiKey) {
@@ -65,7 +77,7 @@ Deno.serve(async (req: Request) => {
 
     if (geminiKey) {
       try {
-        const reply = await askGemini(geminiKey, messages);
+        const reply = await askGemini(geminiKey, messages, systemPrompt);
         if (reply) return json({ reply, provider: "gemini", v: 3 }, 200);
         errors.push("Gemini bo'sh javob qaytardi");
       } catch (e) {
@@ -75,7 +87,7 @@ Deno.serve(async (req: Request) => {
 
     if (openaiKey) {
       try {
-        const reply = await askOpenai(openaiKey, messages);
+        const reply = await askOpenai(openaiKey, messages, systemPrompt);
         if (reply) return json({ reply, provider: "openai", v: 3 }, 200);
         errors.push("OpenAI bo'sh javob qaytardi");
       } catch (e) {
@@ -103,13 +115,13 @@ function geminiModels(): string[] {
   return [...new Set(list)];
 }
 
-async function askGemini(apiKey: string, messages: Msg[]): Promise<string> {
+async function askGemini(apiKey: string, messages: Msg[], systemPrompt: string): Promise<string> {
   let lastError: unknown = null;
   const tried = new Set<string>();
   const attempt = async (model: string): Promise<string> => {
     tried.add(model);
     try {
-      return await askGeminiModel(apiKey, messages, model);
+      return await askGeminiModel(apiKey, messages, model, systemPrompt);
     } catch (e) {
       lastError = e;
       const msg = String((e as Error)?.message ?? e).toLowerCase();
@@ -171,13 +183,13 @@ function modelScore(name: string): number {
   return s;
 }
 
-async function askGeminiModel(apiKey: string, messages: Msg[], model: string): Promise<string> {
+async function askGeminiModel(apiKey: string, messages: Msg[], model: string, systemPrompt: string): Promise<string> {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
   const res = await fetch(url, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      system_instruction: { parts: [{ text: SYSTEM_PROMPT }] },
+      system_instruction: { parts: [{ text: systemPrompt }] },
       contents: messages.map((m) => ({
         role: m.role === "assistant" ? "model" : "user",
         parts: [{ text: m.content }],
@@ -193,7 +205,7 @@ async function askGeminiModel(apiKey: string, messages: Msg[], model: string): P
   return Array.isArray(parts) ? parts.map((p: any) => p?.text || "").join("").trim() : "";
 }
 
-async function askOpenai(apiKey: string, messages: Msg[]): Promise<string> {
+async function askOpenai(apiKey: string, messages: Msg[], systemPrompt: string): Promise<string> {
   const model = (Deno.env.get("OPENAI_MODEL") ?? "").trim() || "gpt-4o-mini";
   const res = await fetch("https://api.openai.com/v1/chat/completions", {
     method: "POST",
@@ -205,7 +217,7 @@ async function askOpenai(apiKey: string, messages: Msg[]): Promise<string> {
       model,
       temperature: 0.6,
       max_tokens: 1024,
-      messages: [{ role: "system", content: SYSTEM_PROMPT }, ...messages],
+      messages: [{ role: "system", content: systemPrompt }, ...messages],
     }),
   });
   const data = await res.json().catch(() => ({}));
