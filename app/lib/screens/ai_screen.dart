@@ -101,10 +101,18 @@ class _AiScreenState extends State<AiScreen> {
   String _aiError(Object e) {
     final raw = e.toString();
     final low = raw.toLowerCase();
-    if (low.contains("gemini_api_key") || low.contains("not found") || low.contains("404")) {
+    if (low.contains("gemini_api_key") ||
+        low.contains("openai_api_key") ||
+        low.contains("kaliti o'rnatilmagan") ||
+        low.contains("not found") ||
+        low.contains("404")) {
       return "AI yordamchi hali ulanmagan.\n\n"
           "Supabase Dashboard -> Edge Functions -> ai-chat funksiyasini joylashtiring va "
-          "GEMINI_API_KEY secretini qo'shing (README 6.2).";
+          "Secrets ga GEMINI_API_KEY (yoki OPENAI_API_KEY) qo'shing (README 6.2).";
+    }
+    if (low.contains("failed to fetch") || low.contains("functionexception") || low.contains("non-2xx")) {
+      return "AI serveri javob bermadi.\n\n"
+          "Supabase -> Edge Functions -> ai-chat joylashtirilganini va kalit qo'yilganini tekshiring (README 6.2).";
     }
     if (low.contains("failed host lookup") || low.contains("socketexception") || low.contains("clientexception")) {
       return "Internetga ulanib bo'lmadi. Aloqani tekshiring.";
