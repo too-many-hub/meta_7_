@@ -26,8 +26,11 @@ class _AppShellState extends State<AppShell> {
   int _index = 0;
 
   void _select(int i) {
+    if (i == _index) return;
     // Bo'lim almashganda yuqorida to'plangan qor supurilib tushadi.
     AppThemes.sweep();
+    // AI chat kabi ekranlar shu signal bilan suhbatni tozalaydi.
+    AppThemes.sectionTick.value++;
     setState(() => _index = i);
   }
 
