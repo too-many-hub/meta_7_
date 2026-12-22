@@ -8,6 +8,9 @@ import "../widgets/error_retry.dart";
 
 /// AI o'qituvchi yordamchisi (Google Gemini, Supabase Edge Function orqali).
 /// O'quvchi savol beradi, AI xatoni tushuntiradi va yechimni qadam-baqadam aytadi.
+///
+/// Suhbat faqat shu ekranda saqlanadi. Bo'lim almashganda yoki ekrandan
+/// chiqilganda tozalanadi; avvalgi suhbatlar bazaga yozilmaydi.
 class AiScreen extends StatefulWidget {
   const AiScreen({
     super.key,
@@ -28,10 +31,9 @@ class _AiScreenState extends State<AiScreen> {
   final _controller = TextEditingController();
   final _scroll = ScrollController();
   List<Map<String, dynamic>> _messages = [];
-  String? _chatId;
-  bool _loading = true;
   bool _sending = false;
   String? _error;
+  int _gen = 0;
 
   static const _suggestions = [
     "Kasrlar bilan misol yechishga yordam ber",
@@ -43,62 +45,39 @@ class _AiScreenState extends State<AiScreen> {
   @override
   void initState() {
     super.initState();
-    _init();
+    AppThemes.sectionTick.addListener(_resetChat);
   }
 
   @override
   void dispose() {
+    AppThemes.sectionTick.removeListener(_resetChat);
     _controller.dispose();
     _scroll.dispose();
     super.dispose();
   }
 
-  Future<void> _init() async {
+  /// Bo'lim almashganda suhbat tozalanadi (xotira saqlanmaydi).
+  void _resetChat() {
+    _gen++;
+    if (!mounted) return;
     setState(() {
-      _loading = true;
+      _messages = [];
       _error = null;
+      _sending = false;
     });
-    try {
-      final c = Supabase.instance.client;
-      var chat = await c
-          .from("ai_chats")
-          .select("id")
-          .eq("profile_id", widget.profileId)
-          .order("created_at", ascending: false)
-          .limit(1)
-          .maybeSingle();
-      chat ??= await c
-          .from("ai_chats")
-          .insert({
-            "center_id": widget.centerId,
-            "profile_id": widget.profileId,
-            "title": "AI suhbat",
-          })
-          .select("id")
-          .single();
-      final chatId = chat["id"].toString();
-      final rows = await c
-          .from("ai_messages")
-          .select("id, role, content, created_at")
-          .eq("chat_id", chatId)
-          .order("created_at");
-      if (!mounted) return;
-      setState(() {
-        _chatId = chatId;
-        _messages = List<Map<String, dynamic>>.from(rows);
-        _loading = false;
-      });
-      _scrollToEnd();
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _error = _aiError(e);
-        _loading = false;
-      });
-    }
+    _controller.clear();
   }
 
   String _aiError(Object e) {
+    if (e is FunctionException) {
+      final d = e.details;
+      if (d is Map && d["error"] != null) {
+        return "AI xatosi: ${d["error"]}";
+      }
+      if (e.status == 502 || e.status == 500) {
+        return "AI serveri javob bermadi. Birozdan so'ng qayta urinib ko'ring.";
+      }
+    }
     final raw = e.toString();
     final low = raw.toLowerCase();
     if (low.contains("gemini_api_key") ||
@@ -133,27 +112,23 @@ class _AiScreenState extends State<AiScreen> {
 
   Future<void> _send([String? preset]) async {
     final text = (preset ?? _controller.text).trim();
-    if (text.isEmpty || _sending || _chatId == null) return;
+    if (text.isEmpty || _sending) return;
     final c = Supabase.instance.client;
-    setState(() {
-      _sending = true;
-      _error = null;
-    });
+    final gen = _gen;
     _controller.clear();
     final optimistic = {
       "id": "tmp-${DateTime.now().microsecondsSinceEpoch}",
       "role": "user",
       "content": text,
-      "created_at": DateTime.now().toUtc().toIso8601String(),
     };
-    setState(() => _messages = [..._messages, optimistic]);
+    setState(() {
+      _sending = true;
+      _error = null;
+      _messages = [..._messages, optimistic];
+    });
     _scrollToEnd();
     try {
-      await c.from("ai_messages").insert({
-        "chat_id": _chatId,
-        "role": "user",
-        "content": text,
-      });
+      // Suhbat faqat xotirada: bazaga yozilmaydi.
       final payload = [
         for (final m in _messages)
           {
@@ -175,12 +150,7 @@ class _AiScreenState extends State<AiScreen> {
       if (reply == null || reply.trim().isEmpty) {
         throw Exception("AI javob qaytarmadi.");
       }
-      await c.from("ai_messages").insert({
-        "chat_id": _chatId,
-        "role": "assistant",
-        "content": reply,
-      });
-      if (!mounted) return;
+      if (!mounted || gen != _gen) return;
       setState(() {
         _messages = [
           ..._messages,
@@ -188,14 +158,13 @@ class _AiScreenState extends State<AiScreen> {
             "id": "tmp-a-${DateTime.now().microsecondsSinceEpoch}",
             "role": "assistant",
             "content": reply,
-            "created_at": DateTime.now().toUtc().toIso8601String(),
           },
         ];
         _sending = false;
       });
       _scrollToEnd();
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || gen != _gen) return;
       setState(() {
         _messages = _messages.where((m) => m["id"] != optimistic["id"]).toList();
         _sending = false;
@@ -208,7 +177,6 @@ class _AiScreenState extends State<AiScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    if (_loading) return const Center(child: CircularProgressIndicator());
     return Column(
       children: [
         Padding(
@@ -244,7 +212,10 @@ class _AiScreenState extends State<AiScreen> {
                         const SizedBox(height: 12),
                         Text(_error!, textAlign: TextAlign.center),
                         const SizedBox(height: 14),
-                        FilledButton(onPressed: _init, child: const Text("Qayta urinish")),
+                        FilledButton(
+                          onPressed: () => setState(() => _error = null),
+                          child: const Text("Qayta urinish"),
+                        ),
                       ],
                     ),
                   ),
