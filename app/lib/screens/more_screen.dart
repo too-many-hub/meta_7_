@@ -1,12 +1,13 @@
 import "package:flutter/material.dart";
 
+import "attendance_screen.dart";
 import "grades_screen.dart";
 import "lessons_screen.dart";
 import "rewards_screen.dart";
 import "schedule_screen.dart";
 import "tickets_screen.dart";
 
-/// Qo'shimcha bo'limlar menyusi: jadval, baholar, rag'bat/jarima, murojaatlar, onlayn darslar.
+/// Qo'shimcha bo'limlar menyusi: davomat, jadval, baholar, rag'bat/jarima, murojaatlar, onlayn darslar.
 class MoreScreen extends StatelessWidget {
   const MoreScreen({
     super.key,
@@ -28,6 +29,14 @@ class MoreScreen extends StatelessWidget {
     final theme = Theme.of(context);
     final isStudent = role == "student";
     final tiles = <Widget>[
+      if (!isStudent)
+        _tile(
+          context,
+          icon: Icons.how_to_reg_outlined,
+          title: "Davomat",
+          subtitle: "Kirish/chiqish yozuvlari, xatoni bekor qilish",
+          page: AttendanceScreen(centerId: centerId, role: role),
+        ),
       _tile(
         context,
         icon: Icons.schedule_outlined,
