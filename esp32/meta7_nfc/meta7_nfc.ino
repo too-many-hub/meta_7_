@@ -21,7 +21,7 @@
 const char *WIFI_SSID = "WIFI_NOMI";
 const char *WIFI_PASS = "WIFI_PAROLI";
 
-const char *SUPABASE_URL = "https://SIZNING-LOYIHA.supabase.co";
+const char *SUPABASE_URL = "https://fnufoytsfvrklrqncdii.supabase.co";
 const char *SUPABASE_ANON_KEY = "SUPABASE_ANON_KEY";
 const char *DEVICE_KEY = "QURILMA_KALITI";
 
