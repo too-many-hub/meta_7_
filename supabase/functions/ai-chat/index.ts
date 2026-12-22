@@ -1,10 +1,14 @@
-// meta_7_ AI yordamchi (Google Gemini).
-// Supabase Dashboard -> Edge Functions -> "ai-chat" -> kodni shu fayldan qo'ying.
-// Secret: GEMINI_API_KEY (Google AI Studio -> https://aistudio.google.com/apikey).
-// Ixtiyoriy: GEMINI_MODEL (standart: gemini-2.5-flash).
+// meta_7_ AI yordamchi (Google Gemini + OpenAI zaxira).
 //
+// Supabase Dashboard -> Edge Functions -> "ai-chat" -> kodni shu fayldan qo'ying.
+// Secrets (kamida bittasi kerak):
+//   GEMINI_API_KEY  — Google AI Studio -> https://aistudio.google.com/apikey
+//   OPENAI_API_KEY  — OpenAI -> https://platform.openai.com/api-keys
+// Ixtiyoriy: GEMINI_MODEL (standart: gemini-2.5-flash), OPENAI_MODEL (standart: gpt-4o-mini).
+//
+// Tartib: avval Gemini sinaladi; u ishlamasa (kalit yo'q, limit, xato) OpenAI ga o'tadi.
 // So'rov:  POST /functions/v1/ai-chat  { "messages": [{ "role": "user" | "assistant", "content": "..." }] }
-// Javob:   { "reply": "..." }
+// Javob:   { "reply": "...", "provider": "gemini" | "openai" }
 
 const corsHeaders: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -23,61 +27,111 @@ const SYSTEM_PROMPT = [
   "Javoblar juda uzun bo'lmasin: odatda 150-250 so'z yetarli. Kerak bo'lsa ro'yxat va formulalardan foydalan.",
 ].join(" ");
 
+type Msg = { role: "user" | "assistant"; content: string };
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
   }
   try {
-    const apiKey = Deno.env.get("GEMINI_API_KEY");
-    if (!apiKey) {
-      return json({ error: "GEMINI_API_KEY o'rnatilmagan. Supabase Edge Functions -> Secrets ga qo'shing." }, 500);
-    }
-    const model = Deno.env.get("GEMINI_MODEL") || "gemini-2.5-flash";
-
     const body = await req.json().catch(() => ({}));
     const raw = Array.isArray(body?.messages) ? body.messages : [];
-    const messages = raw
+    const messages: Msg[] = raw
       .filter((m: any) => m && typeof m.content === "string" && m.content.trim().length > 0)
       .slice(-20)
       .map((m: any) => ({
-        role: m.role === "assistant" ? "model" : "user",
-        parts: [{ text: String(m.content).slice(0, 4000) }],
+        role: m.role === "assistant" ? "assistant" : "user",
+        content: String(m.content).slice(0, 4000),
       }));
 
     if (messages.length === 0) {
       return json({ error: "Xabar bo'sh." }, 400);
     }
 
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        system_instruction: { parts: [{ text: SYSTEM_PROMPT }] },
-        contents: messages,
-        generationConfig: { temperature: 0.6, maxOutputTokens: 1024 },
-      }),
-    });
-
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      const msg = data?.error?.message || `Gemini xatosi (${res.status})`;
-      return json({ error: msg }, 502);
+    const geminiKey = (Deno.env.get("GEMINI_API_KEY") ?? "").trim();
+    const openaiKey = (Deno.env.get("OPENAI_API_KEY") ?? "").trim();
+    if (!geminiKey && !openaiKey) {
+      return json(
+        { error: "AI kaliti o'rnatilmagan. Supabase Edge Functions -> Secrets ga GEMINI_API_KEY yoki OPENAI_API_KEY qo'shing." },
+        500,
+      );
     }
 
-    const parts = data?.candidates?.[0]?.content?.parts;
-    const reply = Array.isArray(parts)
-      ? parts.map((p: any) => p?.text || "").join("").trim()
-      : "";
+    const errors: string[] = [];
 
-    if (!reply) {
-      return json({ error: "AI javob qaytarmadi. Qayta urinib ko'ring." }, 502);
+    if (geminiKey) {
+      try {
+        const reply = await askGemini(geminiKey, messages);
+        if (reply) return json({ reply, provider: "gemini" }, 200);
+        errors.push("Gemini bo'sh javob qaytardi");
+      } catch (e) {
+        errors.push("Gemini: " + String((e as Error)?.message ?? e));
+      }
     }
-    return json({ reply }, 200);
+
+    if (openaiKey) {
+      try {
+        const reply = await askOpenai(openaiKey, messages);
+        if (reply) return json({ reply, provider: "openai" }, 200);
+        errors.push("OpenAI bo'sh javob qaytardi");
+      } catch (e) {
+        errors.push("OpenAI: " + String((e as Error)?.message ?? e));
+      }
+    }
+
+    return json(
+      { error: "AI javob bermadi. " + errors.join(" | ").slice(0, 400) },
+      502,
+    );
   } catch (e) {
     return json({ error: "Server xatosi: " + String(e) }, 500);
   }
 });
+
+async function askGemini(apiKey: string, messages: Msg[]): Promise<string> {
+  const model = (Deno.env.get("GEMINI_MODEL") ?? "").trim() || "gemini-2.5-flash";
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const res = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      system_instruction: { parts: [{ text: SYSTEM_PROMPT }] },
+      contents: messages.map((m) => ({
+        role: m.role === "assistant" ? "model" : "user",
+        parts: [{ text: m.content }],
+      })),
+      generationConfig: { temperature: 0.6, maxOutputTokens: 1024 },
+    }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data?.error?.message || `xato (${res.status})`);
+  }
+  const parts = data?.candidates?.[0]?.content?.parts;
+  return Array.isArray(parts) ? parts.map((p: any) => p?.text || "").join("").trim() : "";
+}
+
+async function askOpenai(apiKey: string, messages: Msg[]): Promise<string> {
+  const model = (Deno.env.get("OPENAI_MODEL") ?? "").trim() || "gpt-4o-mini";
+  const res = await fetch("https://api.openai.com/v1/chat/completions", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${apiKey}`,
+    },
+    body: JSON.stringify({
+      model,
+      temperature: 0.6,
+      max_tokens: 1024,
+      messages: [{ role: "system", content: SYSTEM_PROMPT }, ...messages],
+    }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data?.error?.message || `xato (${res.status})`);
+  }
+  return String(data?.choices?.[0]?.message?.content ?? "").trim();
+}
 
 function json(data: unknown, status: number): Response {
   return new Response(JSON.stringify(data), {
