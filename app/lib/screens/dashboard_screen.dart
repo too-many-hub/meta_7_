@@ -121,7 +121,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         .eq("center_id", widget.centerId);
     final recent = await c
         .from("attendance")
-        .select("id, kind, scanned_at, students(full_name)")
+        .select("id, kind, scanned_at, voided_at, void_reason, students(full_name)")
         .eq("center_id", widget.centerId)
         .order("scanned_at", ascending: false)
         .limit(20);
