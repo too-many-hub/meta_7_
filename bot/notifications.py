@@ -28,24 +28,37 @@ async def group_name(db: DB, student_id: str) -> str:
     return ", ".join(names)
 
 
-async def notify_parents(bot: Bot, db: DB, row: dict) -> None:
+async def _student_name_and_links(db: DB, student_id: str) -> tuple[str | None, list]:
     students = await db.get(
         "students",
-        {"select": "id,full_name", "id": f"eq.{row['student_id']}"},
+        {"select": "id,full_name", "id": f"eq.{student_id}"},
     )
     if not students:
-        return
-    name = students[0]["full_name"]
-
+        return None, []
     links = await db.get(
         "parent_links",
         {
             "select": "telegram_user_id",
-            "student_id": f"eq.{row['student_id']}",
+            "student_id": f"eq.{student_id}",
             "notifications_enabled": "eq.true",
         },
     )
-    if not links:
+    return students[0]["full_name"], links
+
+
+async def _send_to_parents(bot: Bot, links: list, text: str) -> None:
+    for link in links:
+        try:
+            await bot.send_message(link["telegram_user_id"], text)
+        except (TelegramForbiddenError, TelegramBadRequest):
+            logger.info("Foydalanuvchi botni bloklagan: %s", link["telegram_user_id"])
+        except Exception:
+            logger.exception("Xabar yuborishda xato")
+
+
+async def notify_parents(bot: Bot, db: DB, row: dict) -> None:
+    name, links = await _student_name_and_links(db, row["student_id"])
+    if not name or not links:
         return
 
     group = await group_name(db, row["student_id"])
@@ -57,13 +70,25 @@ async def notify_parents(bot: Bot, db: DB, row: dict) -> None:
     if group:
         text += f"\n👥 {html.escape(group)}"
 
-    for link in links:
-        try:
-            await bot.send_message(link["telegram_user_id"], text)
-        except (TelegramForbiddenError, TelegramBadRequest):
-            logger.info("Foydalanuvchi botni bloklagan: %s", link["telegram_user_id"])
-        except Exception:
-            logger.exception("Xabar yuborishda xato")
+    await _send_to_parents(bot, links, text)
+
+
+async def notify_void(bot: Bot, db: DB, row: dict) -> None:
+    """Bekor qilingan yozuv haqida ota-onaga tuzatish xabarini yuboradi."""
+    name, links = await _student_name_and_links(db, row["student_id"])
+    if not name or not links:
+        return
+
+    when = fmt_time(row["scanned_at"])
+    kind_label = "kirdi" if row["kind"] == "in" else "chiqdi"
+    reason = (row.get("void_reason") or "-").strip()
+    text = (
+        f"❌ <b>{html.escape(name)}</b> uchun avvalgi xabar bekor qilindi: "
+        f"{when} — {kind_label} deb belgilangan edi.\n"
+        f"📝 Sabab: {html.escape(reason)}"
+    )
+
+    await _send_to_parents(bot, links, text)
 
 
 async def poll_attendance(bot: Bot, db: DB, interval: float) -> None:
@@ -75,6 +100,7 @@ async def poll_attendance(bot: Bot, db: DB, interval: float) -> None:
                 {
                     "select": "id,student_id,kind,scanned_at",
                     "notified": "eq.false",
+                    "voided_at": "is.null",
                     "order": "scanned_at.asc",
                     "limit": "50",
                 },
@@ -86,4 +112,28 @@ async def poll_attendance(bot: Bot, db: DB, interval: float) -> None:
             raise
         except Exception:
             logger.exception("Davomatni tekshirishda xato")
+        await asyncio.sleep(interval)
+
+
+async def poll_voids(bot: Bot, db: DB, interval: float) -> None:
+    """Bekor qilingan davomat yozuvlari uchun ota-onaga tuzatish xabari yuboradi."""
+    while True:
+        try:
+            rows = await db.get(
+                "attendance",
+                {
+                    "select": "id,student_id,kind,scanned_at,void_reason",
+                    "voided_at": "not.is.null",
+                    "void_notified": "eq.false",
+                    "order": "voided_at.asc",
+                    "limit": "50",
+                },
+            )
+            for row in rows:
+                await notify_void(bot, db, row)
+                await db.patch("attendance", {"id": f"eq.{row['id']}"}, {"void_notified": True})
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("Bekor qilingan yozuvlarni tekshirishda xato")
         await asyncio.sleep(interval)
