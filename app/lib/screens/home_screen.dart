@@ -15,6 +15,7 @@ import "devices_screen.dart";
 import "events_screen.dart";
 import "groups_screen.dart";
 import "homework_screen.dart";
+import "more_screen.dart";
 import "staff_screen.dart";
 import "students_screen.dart";
 import "support_screen.dart";
@@ -217,6 +218,7 @@ class _CenterShell extends StatelessWidget {
         ShellItem(icon: Icons.memory_outlined, selected: Icons.memory, label: "Qurilmalar"),
         ShellItem(icon: Icons.campaign_outlined, selected: Icons.campaign, label: "E'lonlar"),
         ShellItem(icon: Icons.assignment_ind_outlined, selected: Icons.assignment_ind, label: "Arizalar"),
+        ShellItem(icon: Icons.more_horiz_outlined, selected: Icons.more_horiz, label: "Boshqa"),
       ],
       pages: [
         DashboardScreen(centerId: centerId, fullName: fullName),
@@ -226,6 +228,7 @@ class _CenterShell extends StatelessWidget {
         DevicesScreen(centerId: centerId),
         EventsScreen(centerId: centerId),
         ApplicationsScreen(centerId: centerId),
+        MoreScreen(centerId: centerId, role: role, profileId: profileId),
       ],
     );
   }
@@ -509,12 +512,14 @@ class _TeacherShell extends StatelessWidget {
         ShellItem(icon: Icons.assignment_outlined, selected: Icons.assignment, label: "Vazifalar"),
         ShellItem(icon: Icons.chat_bubble_outline, selected: Icons.chat_bubble, label: "Chat"),
         ShellItem(icon: Icons.smart_toy_outlined, selected: Icons.smart_toy, label: "AI"),
+        ShellItem(icon: Icons.more_horiz_outlined, selected: Icons.more_horiz, label: "Boshqa"),
       ],
       pages: [
         _TeacherHome(fullName: fullName),
         HomeworkScreen(centerId: centerId, role: "teacher", profileId: profileId),
         ChatScreen(centerId: centerId, profileId: profileId, role: "teacher"),
         AiScreen(centerId: centerId, profileId: profileId, role: "teacher"),
+        MoreScreen(centerId: centerId, role: "teacher", profileId: profileId),
       ],
     );
   }
@@ -669,12 +674,14 @@ class _StudentShell extends StatelessWidget {
         ShellItem(icon: Icons.assignment_outlined, selected: Icons.assignment, label: "Vazifalar"),
         ShellItem(icon: Icons.chat_bubble_outline, selected: Icons.chat_bubble, label: "Chat"),
         ShellItem(icon: Icons.smart_toy_outlined, selected: Icons.smart_toy, label: "AI"),
+        ShellItem(icon: Icons.more_horiz_outlined, selected: Icons.more_horiz, label: "Boshqa"),
       ],
       pages: [
         _StudentHome(fullName: fullName),
         HomeworkScreen(centerId: centerId, role: "student", profileId: profileId),
         ChatScreen(centerId: centerId, profileId: profileId, role: "student"),
         AiScreen(centerId: centerId, profileId: profileId, role: "student"),
+        MoreScreen(centerId: centerId, role: "student", profileId: profileId),
       ],
     );
   }
