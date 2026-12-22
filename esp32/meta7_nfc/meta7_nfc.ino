@@ -39,6 +39,12 @@ bool ensureWifi() {
     Serial.print(".");
   }
   Serial.println();
+  if (WiFi.status() == WL_CONNECTED) {
+    // Ba'zi Wi-Fi/ISP DNS i Supabase manzilini noto'g'ri ko'rsatadi. Ochiq DNS ishlatamiz.
+    WiFi.config(WiFi.localIP(), WiFi.gatewayIP(), WiFi.subnetMask(),
+                IPAddress(1, 1, 1, 1), IPAddress(8, 8, 8, 8));
+    delay(100);
+  }
   return WiFi.status() == WL_CONNECTED;
 }
 
