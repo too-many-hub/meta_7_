@@ -20,12 +20,22 @@ def _load_dotenv() -> None:
             os.environ[key] = value
 
 
+def _int_env(name: str, default: int) -> int:
+    try:
+        return int(os.environ.get(name, "").strip() or default)
+    except ValueError:
+        return default
+
+
 @dataclass(frozen=True)
 class Config:
     bot_token: str
     supabase_url: str
     supabase_service_key: str
     poll_interval: float
+    supabase_anon_key: str = ""
+    report_hour: int = 9
+    report_minute: int = 5
 
 
 def load_config() -> Config:
@@ -50,4 +60,12 @@ def load_config() -> Config:
         )
 
     interval = float(os.environ.get("POLL_INTERVAL", "5"))
-    return Config(token, url, key, interval)
+    return Config(
+        token,
+        url,
+        key,
+        interval,
+        supabase_anon_key=os.environ.get("SUPABASE_ANON_KEY", "").strip(),
+        report_hour=_int_env("REPORT_HOUR", 9),
+        report_minute=_int_env("REPORT_MINUTE", 5),
+    )

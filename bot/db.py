@@ -3,8 +3,12 @@ import httpx
 
 
 class DB:
-    def __init__(self, url: str, service_key: str) -> None:
-        self.base = f"{url.rstrip('/')}/rest/v1"
+    def __init__(self, url: str, service_key: str, anon_key: str = "") -> None:
+        base_url = url.rstrip("/")
+        self.base = f"{base_url}/rest/v1"
+        self.functions_base = f"{base_url}/functions/v1"
+        self.service_key = service_key
+        self.anon_key = anon_key
         headers = {
             "apikey": service_key,
             "Content-Type": "application/json",
@@ -30,6 +34,33 @@ class DB:
         r = await self.client.patch(f"{self.base}/{table}", params=params, json=data)
         r.raise_for_status()
         return r.json() if r.content else []
+
+    async def rpc(self, name: str, params: dict | None = None):
+        """PostgREST RPC funksiyasini chaqiradi."""
+        r = await self.client.post(f"{self.base}/rpc/{name}", json=params or {})
+        r.raise_for_status()
+        return r.json() if r.content else None
+
+    async def invoke_function(self, name: str, payload: dict) -> dict | None:
+        """Supabase Edge Function ni chaqiradi. Kalit yo'q yoki xato bo'lsa None qaytaradi."""
+        key = self.anon_key or self.service_key
+        headers = {"apikey": key, "Content-Type": "application/json"}
+        if self.anon_key:
+            headers["Authorization"] = f"Bearer {self.anon_key}"
+        elif self.service_key.count(".") == 2:
+            headers["Authorization"] = f"Bearer {self.service_key}"
+        try:
+            r = await self.client.post(
+                f"{self.functions_base}/{name}",
+                json=payload,
+                headers=headers,
+                timeout=30.0,
+            )
+            if r.status_code >= 400:
+                return None
+            return r.json()
+        except Exception:
+            return None
 
     async def close(self) -> None:
         await self.client.aclose()
