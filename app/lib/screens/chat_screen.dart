@@ -339,25 +339,31 @@ class _ChatThreadScreenState extends State<_ChatThreadScreen> {
                                     decoration: BoxDecoration(
                                       color: mine
                                           ? theme.colorScheme.primary
-                                          : Colors.white.withValues(alpha: 0.95),
+                                          : theme.colorScheme.surface.withValues(alpha: 0.95),
                                       borderRadius: BorderRadius.circular(14),
                                       border: mine
                                           ? null
-                                          : Border.all(color: Colors.black12),
+                                          : Border.all(color: theme.colorScheme.outlineVariant),
                                     ),
                                     child: Column(
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
                                         SelectableText(
                                           (m["body"] ?? "").toString(),
-                                          style: TextStyle(color: mine ? Colors.white : Colors.black87),
+                                          style: TextStyle(
+                                            color: mine
+                                                ? theme.colorScheme.onPrimary
+                                                : theme.colorScheme.onSurface,
+                                          ),
                                         ),
                                         const SizedBox(height: 2),
                                         Text(
                                           fmtTime(m["created_at"]),
                                           style: TextStyle(
                                             fontSize: 10,
-                                            color: mine ? Colors.white70 : Colors.black45,
+                                            color: mine
+                                                ? theme.colorScheme.onPrimary.withValues(alpha: 0.75)
+                                                : theme.colorScheme.onSurfaceVariant,
                                           ),
                                         ),
                                       ],
@@ -369,7 +375,7 @@ class _ChatThreadScreenState extends State<_ChatThreadScreen> {
             ),
             Container(
               padding: const EdgeInsets.fromLTRB(12, 8, 8, 12),
-              color: Colors.white.withValues(alpha: 0.9),
+              color: theme.colorScheme.surface.withValues(alpha: 0.9),
               child: Row(
                 children: [
                   Expanded(
