@@ -289,13 +289,20 @@ class _AiScreenState extends State<AiScreen> {
                             margin: const EdgeInsets.only(bottom: 8),
                             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                             decoration: BoxDecoration(
-                              color: mine ? theme.colorScheme.primary : Colors.white.withValues(alpha: 0.95),
+                              color: mine
+                                  ? theme.colorScheme.primary
+                                  : theme.colorScheme.surface.withValues(alpha: 0.95),
                               borderRadius: BorderRadius.circular(14),
-                              border: mine ? null : Border.all(color: Colors.black12),
+                              border: mine
+                                  ? null
+                                  : Border.all(color: theme.colorScheme.outlineVariant),
                             ),
                             child: SelectableText(
                               (m["content"] ?? "").toString(),
-                              style: TextStyle(color: mine ? Colors.white : Colors.black87, height: 1.35),
+                              style: TextStyle(
+                                color: mine ? theme.colorScheme.onPrimary : theme.colorScheme.onSurface,
+                                height: 1.35,
+                              ),
                             ),
                           ),
                         );
@@ -309,7 +316,7 @@ class _AiScreenState extends State<AiScreen> {
           ),
         Container(
           padding: const EdgeInsets.fromLTRB(12, 8, 8, 12),
-          color: Colors.white.withValues(alpha: 0.9),
+          color: theme.colorScheme.surface.withValues(alpha: 0.9),
           child: Row(
             children: [
               Expanded(
