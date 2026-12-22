@@ -110,6 +110,13 @@ void setup() {
   if (ensureWifi()) {
     Serial.print("WiFi ulandi. IP: ");
     Serial.println(WiFi.localIP());
+    IPAddress serverIp;
+    if (WiFi.hostByName("fnufoytsfvrklrqncdii.supabase.co", serverIp)) {
+      Serial.print("Server IP: ");
+      Serial.println(serverIp);
+    } else {
+      Serial.println("DNS xato: server nomi topilmadi");
+    }
   } else {
     Serial.println("WiFi ulanmadi");
   }
