@@ -81,13 +81,20 @@ String sendScan(const String &uid) {
     Serial.print("WiFi holati: ");
     Serial.println(WiFi.status());
   }
-  String response = http.getString();
+  String raw = http.getString();
   http.end();
 
   Serial.print("HTTP ");
   Serial.print(code);
   Serial.print(" -> ");
-  Serial.println(response);
+  Serial.println(raw);
+
+  // Supabase JSON javobida bo'sh joylar bo'lishi mumkin ("kind": "in").
+  // Solishtirishdan oldin ularni olib tashlaymiz.
+  String response = raw;
+  response.replace(" ", "");
+  response.replace("\n", "");
+  response.replace("\r", "");
 
   if (code != 200) return "error";
   if (response.indexOf("\"status\":\"ok\"") < 0) return "unknown";
