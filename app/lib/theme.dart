@@ -6,11 +6,7 @@ import "package:shared_preferences/shared_preferences.dart";
 
 enum MotifKind { snow, stars, petals }
 
-/// Mavsum yoki tadbir mavzusi (ranglar, fon, belgi).
-///
-/// Foydalanuvchi ilovadagi "Tashqi ko'rinish" bo'limidan mavzuni o'zi tanlaydi.
-/// Yangi mavzu qo'shish uchun [AppThemes] ichida yangi `SeasonTheme` yarating
-/// va [AppThemes.all] ro'yxatiga qo'shing. Boshqa kod o'zgarmaydi.
+/// Ilova mavzusi (ranglar, fon, belgi). Hozircha faqat "Qish" mavzusi bor.
 class SeasonTheme {
   const SeasonTheme({
     required this.id,
@@ -51,27 +47,6 @@ class SeasonTheme {
 class AppThemes {
   const AppThemes._();
 
-  /// Yangi yil (bayram shukuhi): oltin yulduzchalar va rangli konfetti.
-  static const SeasonTheme newyear = SeasonTheme(
-    id: "newyear",
-    name: "Yangi yil",
-    badge: "Yangi yil shukuhi",
-    seed: Color(0xFF1E3A8A),
-    accent: Color(0xFFD4A017),
-    backgroundTop: Color(0xFFEAF1FF),
-    backgroundBottom: Color(0xFFFFF7E6),
-    emblem: Icons.celebration,
-    motif: MotifKind.stars,
-    motifColors: [
-      Color(0xFFF59E0B),
-      Color(0xFFEF4444),
-      Color(0xFFFBBF24),
-      Color(0xFF60A5FA),
-    ],
-    nightTop: Color(0xFF0B1230),
-    nightBottom: Color(0xFF1C1030),
-  );
-
   static const SeasonTheme winter = SeasonTheme(
     id: "winter",
     name: "Qish",
@@ -92,91 +67,9 @@ class AppThemes {
     nightBottom: Color(0xFF12294C),
   );
 
-  static const SeasonTheme spring = SeasonTheme(
-    id: "spring",
-    name: "Bahor",
-    badge: "Bahor mavsumi",
-    seed: Color(0xFF16A34A),
-    accent: Color(0xFF22C55E),
-    backgroundTop: Color(0xFFEAFBF0),
-    backgroundBottom: Color(0xFFFAFFFB),
-    emblem: Icons.local_florist_outlined,
-    motifColors: [
-      Color(0xFF86EFAC),
-      Color(0xFFFBCFE8),
-      Color(0xFFBBF7D0),
-    ],
-    nightTop: Color(0xFF06160E),
-    nightBottom: Color(0xFF0D2A1B),
-  );
+  /// Mavjud mavzular: faqat Qish.
+  static const List<SeasonTheme> all = [winter];
 
-  static const SeasonTheme summer = SeasonTheme(
-    id: "summer",
-    name: "Yoz",
-    badge: "Yoz mavsumi",
-    seed: Color(0xFF0D9488),
-    accent: Color(0xFFF59E0B),
-    backgroundTop: Color(0xFFE6FAF8),
-    backgroundBottom: Color(0xFFFFFDF5),
-    emblem: Icons.wb_sunny_outlined,
-    motifColors: [
-      Color(0xFF5EEAD4),
-      Color(0xFFFDE68A),
-      Color(0xFF99F6E4),
-    ],
-    nightTop: Color(0xFF04181B),
-    nightBottom: Color(0xFF0B2B2D),
-  );
-
-  static const SeasonTheme autumn = SeasonTheme(
-    id: "autumn",
-    name: "Kuz",
-    badge: "Kuz mavsumi",
-    seed: Color(0xFFC2410C),
-    accent: Color(0xFFF97316),
-    backgroundTop: Color(0xFFFFF1E6),
-    backgroundBottom: Color(0xFFFFFBF5),
-    emblem: Icons.park_outlined,
-    motifColors: [
-      Color(0xFFFDBA74),
-      Color(0xFFFCA5A5),
-      Color(0xFFFCD34D),
-    ],
-    nightTop: Color(0xFF170D07),
-    nightBottom: Color(0xFF2A1A0E),
-  );
-
-  /// Tadbir mavzusi (masalan, bitiruv, marafon).
-  static const SeasonTheme event = SeasonTheme(
-    id: "event",
-    name: "Tadbir",
-    badge: "Tadbir",
-    seed: Color(0xFF7C3AED),
-    accent: Color(0xFFF59E0B),
-    backgroundTop: Color(0xFFF3EDFF),
-    backgroundBottom: Color(0xFFFFFBF0),
-    emblem: Icons.auto_awesome,
-    motif: MotifKind.stars,
-    motifColors: [
-      Color(0xFFC4B5FD),
-      Color(0xFFFDE68A),
-      Color(0xFFF9A8D4),
-    ],
-    nightTop: Color(0xFF120A24),
-    nightBottom: Color(0xFF241538),
-  );
-
-  /// Tanlash mumkin bo'lgan barcha mavzular.
-  static const List<SeasonTheme> all = [
-    newyear,
-    winter,
-    spring,
-    summer,
-    autumn,
-    event,
-  ];
-
-  static const String _prefsKey = "theme_id";
   static const String _nightKey = "night_mode";
 
   /// Qor uchun umumiy soat va oxirgi "supurish" vaqti (soniya).
@@ -184,13 +77,20 @@ class AppThemes {
   static final Stopwatch weatherClock = Stopwatch()..start();
   static final ValueNotifier<double> sweepAt = ValueNotifier<double>(-1000);
 
+  /// Oldingi supurish vaqti (supurish paytida qatlam balandligi uchun).
+  static final ValueNotifier<double> prevSweepAt = ValueNotifier<double>(-1000);
+
+  /// Bo'lim almashganda ortadi. AI chat shu signal orqali tozalanadi.
+  static final ValueNotifier<int> sectionTick = ValueNotifier<int>(0);
+
   static void sweep() {
+    prevSweepAt.value = sweepAt.value;
     sweepAt.value = weatherClock.elapsedMilliseconds / 1000.0;
   }
 
   /// Joriy mavzu. O'zgarganda MaterialApp avtomatik yangilanadi.
   static final ValueNotifier<SeasonTheme> notifier =
-      ValueNotifier<SeasonTheme>(newyear);
+      ValueNotifier<SeasonTheme>(winter);
 
   /// Kunduzgi (false) yoki tungi (true) rejim.
   static final ValueNotifier<bool> nightNotifier = ValueNotifier<bool>(false);
@@ -198,34 +98,14 @@ class AppThemes {
   static SeasonTheme get current => notifier.value;
   static bool get isNight => nightNotifier.value;
 
-  static SeasonTheme byId(String? id) {
-    for (final t in all) {
-      if (t.id == id) return t;
-    }
-    return newyear;
-  }
-
-  /// Saqlangan mavzu va rejimni yuklash (ilova boshlanganda bir marta).
+  /// Saqlangan rejimni yuklash (ilova boshlanganda bir marta).
   static Future<void> loadSaved() async {
+    notifier.value = winter;
     try {
       final prefs = await SharedPreferences.getInstance();
-      notifier.value = byId(prefs.getString(_prefsKey));
       nightNotifier.value = prefs.getBool(_nightKey) ?? false;
     } catch (_) {
-      notifier.value = newyear;
       nightNotifier.value = false;
-    }
-  }
-
-  /// Mavzuni tanlash va eslab qolish.
-  static Future<void> choose(String id) async {
-    final t = byId(id);
-    notifier.value = t;
-    try {
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(_prefsKey, t.id);
-    } catch (_) {
-      // Eslab qolib bo'lmasa ham, joriy sessiyada ishlaydi.
     }
   }
 
@@ -398,7 +278,7 @@ class _SeasonBackgroundState extends State<SeasonBackground>
   }
 }
 
-/// Kichik mavsum belgisi (masalan, "Yangi yil shukuhi").
+/// Kichik mavsum belgisi ("Qish mavsumi").
 class SeasonBadge extends StatelessWidget {
   const SeasonBadge({super.key});
 
@@ -589,7 +469,7 @@ class _WeatherPainter extends CustomPainter {
   final bool night;
 
   static const double _sweepDuration = 2.9; // sekund
-  static const double _growSeconds = 35; // qor qancha vaqtda to'liq to'planadi
+  static const double _growSeconds = 80; // qor qancha vaqtda to'liq to'planadi
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -628,32 +508,45 @@ class _WeatherPainter extends CustomPainter {
       _softFlake(canvas, Offset(x, y), radius, alpha, d, night);
     }
 
-    // 2. Yuqori chetda to'plangan yumshoq qor qatlami.
-    final double grow =
-        ((since.isNaN ? 0.0 : since) / _growSeconds).clamp(0.0, 1.0).toDouble();
+    // 2. Yuqori chetda asta-sekin to'planadigan yumshoq qor.
+    //    Qor faqat tushayotgan parchalardan sekin yig'iladi: bir zumda
+    //    to'lib qolmaydi. Bo'lim almashganda to'plangan qor asta bo'shashib
+    //    pastga surilib tushadi, so'ng yana noldan, sekin yig'ila boshlaydi.
     final double sweepT = since.isNaN ? 99.0 : since;
     final bool sweeping = sweepT >= 0 && sweepT < _sweepDuration;
 
-    // Bo'lim almashganda qatlam qattiq jism bo'lib siljimaydi: u asta-sekin
-    // bo'shashadi (balandligi kamayadi), bo'laklari esa mayin qor bo'lib
-    // pastga suzib tushadi.
+    // Yig'ilish supurish tugagandan keyin boshlanadi. Supurish paytida
+    // yig'ilish to'xtaydi va qatlam bo'shab boradi.
+    final double sweepStart = AppThemes.sweepAt.value;
+    final double prevStart = AppThemes.prevSweepAt.value;
+    final double growFrom = sweeping
+        ? (prevStart < 0 ? 0.0 : prevStart + _sweepDuration)
+        : (sweepStart < 0 ? 0.0 : sweepStart + _sweepDuration);
+    final double grow =
+        ((now - growFrom) / _growSeconds).clamp(0.0, 1.0).toDouble();
+
+    // Bo'lim almashganda qatlam qattiq jism bo'lib siljimaydi: balandligi
+    // supurish davomida asta-sekin nolga tushadi, bo'laklari esa mayin qor
+    // bo'lib pastga suzib tushadi.
     final double release = sweeping
         ? Curves.easeInOutCubic
-            .transform((sweepT / _sweepDuration * 1.6).clamp(0.0, 1.0).toDouble())
+            .transform((sweepT / _sweepDuration).clamp(0.0, 1.0).toDouble())
         : 0.0;
     final double bankGrow = grow * (1.0 - release);
 
+    // Balandlik to'liq yig'ilishga bog'liq: yig'ilish nol bo'lsa, qatlam yo'q.
     double heightAt(double x) {
       final u = x / w;
       final lump = 0.60 +
           0.24 * math.sin(u * 8.0 + 1.3) +
           0.13 * math.sin(u * 21.0 + 0.4) +
           0.06 * math.sin(u * 53.0 + 2.0);
-      final double l = lump.clamp(0.18, 1.0).toDouble();
-      return 2.0 + (8.0 + 25.0 * bankGrow) * l;
+      final double l = lump.clamp(0.0, 1.0).toDouble();
+      return (1.5 + 27.0 * bankGrow) * l;
     }
 
-    if (bankGrow > 0.01) {
+    if (bankGrow > 0.02) {
+      final double fade = (0.30 + 0.70 * bankGrow).clamp(0.0, 1.0).toDouble();
       Path bankPath(double shiftY) {
         const steps = 40;
         final bottom = <Offset>[];
@@ -675,24 +568,26 @@ class _WeatherPainter extends CustomPainter {
       canvas.drawPath(
         bankPath(5),
         Paint()
-          ..color = const Color(0xFF3B82F6).withValues(alpha: night ? 0.18 : 0.12)
+          ..color = const Color(0xFF3B82F6)
+              .withValues(alpha: (night ? 0.18 : 0.12) * fade)
           ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 14),
       );
-      // Qorning o'zi: cheti mayin, kukun kabi.
+      // Qorning o'zi: kukun kabi mayin, chetlari xira.
       canvas.drawPath(
         bankPath(0),
         Paint()
-          ..color = Colors.white.withValues(alpha: night ? 0.94 : 0.97)
-          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4.0),
+          ..color = Colors.white.withValues(alpha: (night ? 0.90 : 0.95) * fade)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 5.5),
       );
-      // Pastki qirrada yumaloq, mayin do'mboqchalar.
+      // Pastki qirrada yumaloq, mayin parcha-to'plamlar — tushayotgan qor
+      // parchalari bilan bir xil yumshoq ko'rinish.
       final puffRnd = math.Random(13);
-      final puffs = (w / 30).floor().clamp(8, 48).toInt();
+      final puffs = (w / 26).floor().clamp(8, 56).toInt();
       for (var i = 0; i < puffs; i++) {
         final bx = (i + 0.2 + puffRnd.nextDouble() * 0.6) * w / puffs;
-        final by = heightAt(bx) - 1.0;
-        final br = 2.5 + puffRnd.nextDouble() * 4.5;
-        _puff(canvas, Offset(bx, by), br, 0.84, night);
+        final br = (2.2 + puffRnd.nextDouble() * 4.4) * (0.4 + 0.6 * bankGrow);
+        final by = heightAt(bx) - br * 0.25;
+        _puff(canvas, Offset(bx, by), br, 0.78 * fade, night);
       }
     }
 
