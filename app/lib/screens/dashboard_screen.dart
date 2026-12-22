@@ -321,7 +321,10 @@ class _StatCard extends StatelessWidget {
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [tint.withValues(alpha: 0.14), Colors.white.withValues(alpha: 0.92)],
+            colors: [
+              tint.withValues(alpha: theme.brightness == Brightness.dark ? 0.22 : 0.14),
+              theme.colorScheme.surface.withValues(alpha: 0.92),
+            ],
           ),
         ),
         child: Padding(
