@@ -412,7 +412,7 @@ class _GroupFormDialogState extends State<_GroupFormDialog> {
                 const SizedBox(height: 8),
                 if (widget.teachers.isEmpty)
                   Text(
-                    "O'qituvchi ro'yxati bo'sh. Avval foydalanuvchini \"teacher\" rolida belgilang.",
+                    "O'qituvchi ro'yxati bo'sh. Avval \"Xodimlar\" bo'limida o'qituvchi qo'shing.",
                     style: theme.textTheme.bodySmall,
                   ),
                 if (_error != null) ...[
