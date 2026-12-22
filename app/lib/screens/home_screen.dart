@@ -15,6 +15,7 @@ import "devices_screen.dart";
 import "events_screen.dart";
 import "groups_screen.dart";
 import "homework_screen.dart";
+import "staff_screen.dart";
 import "students_screen.dart";
 import "support_screen.dart";
 import "theme_screen.dart";
@@ -141,7 +142,7 @@ class _HomeScreenState extends State<HomeScreen> {
         if (centerId == null) {
           return _CreateCenterForm(fullName: fullName, onCreated: _load);
         }
-        return _CenterShell(centerId: centerId, fullName: fullName);
+        return _CenterShell(centerId: centerId, fullName: fullName, role: role, profileId: profileId);
       case "admin":
         if (centerId == null) {
           return _MessageView(
@@ -151,7 +152,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 "Sizga hali markaz biriktirilmagan. Markaz egasiga murojaat qiling.",
           );
         }
-        return _CenterShell(centerId: centerId, fullName: fullName);
+        return _CenterShell(centerId: centerId, fullName: fullName, role: role, profileId: profileId);
       case "teacher":
         if (centerId == null) {
           return _MessageView(
@@ -193,10 +194,17 @@ class _AiPage extends StatelessWidget {
 // ---------- Ega / direktor: asosiy menyu ----------
 
 class _CenterShell extends StatelessWidget {
-  const _CenterShell({required this.centerId, required this.fullName});
+  const _CenterShell({
+    required this.centerId,
+    required this.fullName,
+    required this.role,
+    required this.profileId,
+  });
 
   final String centerId;
   final String fullName;
+  final String role;
+  final String profileId;
 
   @override
   Widget build(BuildContext context) {
@@ -205,6 +213,7 @@ class _CenterShell extends StatelessWidget {
         ShellItem(icon: Icons.dashboard_outlined, selected: Icons.dashboard, label: "Bosh sahifa"),
         ShellItem(icon: Icons.people_outline, selected: Icons.people, label: "O'quvchilar"),
         ShellItem(icon: Icons.groups_outlined, selected: Icons.groups, label: "Guruhlar"),
+        ShellItem(icon: Icons.badge_outlined, selected: Icons.badge, label: "Xodimlar"),
         ShellItem(icon: Icons.memory_outlined, selected: Icons.memory, label: "Qurilmalar"),
         ShellItem(icon: Icons.campaign_outlined, selected: Icons.campaign, label: "E'lonlar"),
         ShellItem(icon: Icons.assignment_ind_outlined, selected: Icons.assignment_ind, label: "Arizalar"),
@@ -213,6 +222,7 @@ class _CenterShell extends StatelessWidget {
         DashboardScreen(centerId: centerId, fullName: fullName),
         StudentsScreen(centerId: centerId),
         GroupsScreen(centerId: centerId),
+        StaffScreen(centerId: centerId, role: role, profileId: profileId),
         DevicesScreen(centerId: centerId),
         EventsScreen(centerId: centerId),
         ApplicationsScreen(centerId: centerId),
