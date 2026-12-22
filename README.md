@@ -7,13 +7,14 @@ O'quv markazi uchun tizim: NFC orqali davomat, ota-onaga Telegram xabari, baza v
 | Qism | Papka | Holat |
 |---|---|---|
 | Baza: jadvallar, funksiyalar, xavfsizlik (RLS) | `supabase/migrations/0001_mvp.sql` | Yozildi, lokal Postgres'da 48/48 test o'tdi. Supabase'da hali ishga tushirilmagan |
-| Telegram bot (ota-ona uchun) | `bot/` | Yozildi, soxta (mock) muhitda 32/32 test o'tdi. Haqiqiy Telegram/Supabase bilan sinalmagan |
+| Telegram bot (ota-ona + xodim hisoboti) | `bot/` | Yozildi, soxta (mock) muhitda 46/46 test o'tdi. Haqiqiy Telegram/Supabase bilan sinalgan (ota-ona xabari, bekor qilish) |
 | ESP32 + RC522 NFC | `esp32/meta7_nfc/` | Yozildi, kompilyatsiya qilinmagan |
-| Flutter ilova (veb + Android) | `app/` | Ro'yxatdan o'tish, kirish, qurilmaga bog'lash, rol bo'yicha bosh ekran. Ega/direktor: boshqaruv paneli (jonli davomat), o'quvchi (yangi breloq kartasini tanlash), guruh, xodimlar, qurilma, e'lon, arizalar. O'qituvchi/o'quvchi: uy vazifalari, maxfiy chat, AI yordamchi. 6 ta tanlanadigan ko'rinish (Yangi yil, Qish, Bahor, Yoz, Kuz, Tadbir) |
+| Flutter ilova (veb + Android) | `app/` | Ro'yxatdan o'tish, kirish, qurilmaga bog'lash, rol bo'yicha bosh ekran. Ega/direktor: boshqaruv paneli (jonli davomat), o'quvchi (yangi breloq kartasini tanlash), guruh, qurilma, e'lon, arizalar. O'qituvchi/o'quvchi: uy vazifalari, maxfiy chat, AI yordamchi. 6 ta tanlanadigan ko'rinish (Yangi yil, Qish, Bahor, Yoz, Kuz, Tadbir) |
 | 2-bosqich poydevori | `supabase/migrations/0004_full_schema.sql` | Jadval, sessiya, baho, rag'bat/jarima, ticket, onlayn dars, AI chat, audit log jadvallari va RLS; o'qituvchi filtri; realtime |
 | 3-bosqich: vazifa, chat, ariza, noma'lum karta, AI | `supabase/migrations/0005_features.sql` | Uy vazifasi va javoblar, o'qituvchi-o'quvchi maxfiy chati, arizalar, `unknown_scans`, o'qituvchi/ega AI chati. 117/117 SQL test o'tdi. Supabase'da hali ishga tushirilmagan |
-| AI yordamchi (Gemini + OpenAI zaxira) | `supabase/functions/ai-chat/index.ts` | Kod tayyor. Supabase Edge Function sifatida joylashtirish va `GEMINI_API_KEY` / `OPENAI_API_KEY` secret kerak (6.2-bo'lim) |
-| Xodimlar (direktor / o'qituvchi) | `supabase/functions/admin-users/index.ts` | Kod tayyor. Edge Function sifatida joylashtirish kerak (6.5-bo'lim) |
+| Davomatni bekor qilish | `supabase/migrations/0006_attendance_void.sql` | Qo'lda bekor qilish (sabab bilan), sessiyalarni qayta qurish, ota-onaga tuzatish xabari |
+| Yuz bilan tasdiqlash + 7:00–9:00 hisoboti | `supabase/migrations/0007_face_verification.sql` | Yuz rasmi, `pending` yozuv, 2 daqiqada avtomatik bekor qilish, hisobot chatini ulash. 157/157 SQL test o'tdi |
+| AI yordamchi (Gemini) | `supabase/functions/ai-chat/index.ts` | Kod tayyor. Supabase Edge Function sifatida joylashtirish va `GEMINI_API_KEY` secret kerak (6.2-bo'lim) |
 
 To'liq reja: [docs/REJA.md](docs/REJA.md).
 
@@ -26,10 +27,10 @@ app/                      Flutter ilova (Android + veb)
   lib/device.dart         1 qurilma = 1 hisob (qurilma raqami + bind_device)
   lib/errors.dart         xato xabarlari o'zbekcha
   lib/format.dart         vaqt va rol nomlari
-  lib/theme.dart          mavzular (yangi yil, qish, bahor, yoz, kuz, tadbir), jonli ob-havo va fon
+  lib/theme.dart          mavzular (yangi yil, qish, bahor, yoz, kuz, tadbir) va fon
   lib/support.dart        yordam: telefon, email, Telegram, ish vaqti
   lib/widgets/            umumiy kichik vidjetlar (menyu ramkasi, davomat qatori, xato/qayta urinish)
-  lib/screens/            login, register, home (menyu), dashboard, students, groups, staff, devices, events,
+  lib/screens/            login, register, home (menyu), dashboard, students, groups, devices, events,
                           applications, application_form, homework, chat, ai, theme, support
   run.ps1                 ilovani app\.env dagi kalitlar bilan ishga tushirish
   .env.example            namuna (app\.env git ga tushmaydi)
@@ -37,12 +38,13 @@ bot/                      Telegram bot (Python, aiogram)
   config.py               sozlamalarni muhitdan / bot/.env dan o'qish
   db.py                   Supabase REST mijoz
   handlers.py             /start, /boglash, /farzandlarim, /davomat, /elonlar, /sozlamalar
-  notifications.py        "notified=false" davomatni topib ota-onaga xabar yuborish
+  notifications.py        "notified=false" davomatni topib ota-onaga xabar yuborish, eski pending yozuvlarni bekor qilish
+  report.py               har kuni 07:00–09:00 kelganlar hisobotini ega/direktor chatiga yuborish
   main.py                 kirish nuqtasi
 docs/REJA.md              mahsulot rejasi
 esp32/meta7_nfc/          ESP32 + RC522 kodi (Arduino IDE)
 supabase/migrations/      SQL migratsiyalar
-supabase/functions/       Edge Functions: ai-chat (AI yordamchi), admin-users (xodimlar)
+supabase/functions/ai-chat/  AI yordamchi Edge Function (Google Gemini)
 tools/sqltest/            SQL ni lokal Postgres (PGlite) da sinash
 tools/bot_mock_test.py    botni Telegram/Supabase siz sinash
 ```
@@ -63,7 +65,8 @@ Rollar: `owner` (ega) — hamma narsa; `admin` (direktor) — faqat o'z markazi;
 1. supabase.com da yangi loyiha oching.
 2. SQL Editor ga quyidagilarni shu tartibda qo'yib Run qiling:
    `supabase/migrations/0001_mvp.sql`, `0002_service_role_grants.sql`,
-   `0003_authenticated_grants.sql`, `0004_full_schema.sql`, `0005_features.sql`.
+   `0003_authenticated_grants.sql`, `0004_full_schema.sql`, `0005_features.sql`,
+   `0006_attendance_void.sql`, `0007_face_verification.sql`.
 3. Project Settings -> API dan `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` ni oling.
 4. Sinov uchun `supabase/seed_test.sql` ni SQL Editor da Run qiling (test markaz, guruh, o'quvchi `M7-0001`, karta `A1B2C3D4`, qurilma kaliti `test-device-key`).
 
@@ -81,6 +84,9 @@ bot/.venv/bin/python bot/main.py
 ```
 
 Botda buyruqlar: `/start`, `/boglash`, `/farzandlarim`, `/davomat`, `/elonlar`, `/sozlamalar`.
+Xodimlar uchun: `/ulash KOD` (hisobot chatini ulash), `/hisobot` (bugungi 7:00–9:00 ro'yxatini hozir ko'rish).
+AI xulosa uchun `bot/.env` ga `SUPABASE_ANON_KEY` ni ham qo'shing (ixtiyoriy; bo'lmasa ro'yxat AI xulosasiz yuboriladi).
+Hisobot vaqti kerak bo'lsa `REPORT_HOUR` (standart 9) va `REPORT_MINUTE` (standart 5) bilan o'zgartiriladi.
 
 ### 3. Sinovlar
 
@@ -217,11 +223,36 @@ faqat serverda ishlatiladi, ilovaga qo'yilmaydi).
    Xodim shu email va parol bilan kiradi. Email tasdiqlash shart emas.
 4. Yangi xodim kirmasdan turib, direktor "Guruhlar" da unga guruh biriktiradi.
 
+### 6.6. Yuz bilan tasdiqlash va 7:00–9:00 hisoboti
+
+1. Supabase SQL Editor da `0007_face_verification.sql` ni Run qiling. `student-faces` nomli yopiq
+   Storage bucket va uning xavfsizlik qoidalari avtomatik yaratiladi.
+2. Botni qayta ishga tushiring. AI xulosa uchun `bot/.env` ga `SUPABASE_ANON_KEY` ni qo'shing.
+   `ai-chat` Edge Function ni yangilang (hisobot rejimi qo'shildi).
+3. Ilovada `O'quvchilar` -> o'quvchi -> `Yuz rasmi` -> rasm tanlang yoki kameradan oling -> `Saqlash`.
+   Rasm bo'lmasa, o'sha o'quvchining NFC yozuvi 2 daqiqadan keyin bekor qilinadi.
+4. Eshik oldidagi planshetda ega yoki direktor hisobi bilan kiring:
+   `Boshqa` -> `Yuz bilan tasdiqlash`. Birinchi ochilishda yuz modeli yuklanadi (internet kerak),
+   keyin kamera ishlaydi. Ekran ochiq turishi kerak.
+5. Hisobotni ulash: `Boshqa` -> `Davomat` -> `7:00–9:00 hisoboti` kartasini bosing.
+   6 xonali kod chiqadi. Botni ochib `/ulash KOD` yuboring. Kod 15 daqiqa amal qiladi.
+   Har kuni 09:05 da 07:00–09:00 orasida kelganlar (F.I.Sh, guruh, kelgan vaqt) shu chatga yuboriladi.
+6. Ishlash tartibi: NFC tegish -> yozuv `pending` -> planshet kamerasi yuzni tekshiradi va
+   ko'zingizni yumib-ochishni so'raydi -> mos kelsa `verified`, sessiya ochiladi, ota-onaga xabar ketadi.
+   Yuz 3 marta mos kelmasa yoki 2 daqiqa o'tib ketsa yozuv avtomatik bekor qilinadi. Bunday yozuv
+   ota-onaga yuborilmagani uchun tuzatish xabari ham yuborilmaydi.
+7. Kamera ishlamasa yoki rasm yo'q bo'lsa, planshet ekranidagi `Xodim ko'rib tasdiqladi (zaxira)`
+   tugmasi bilan xodim qo'lda tasdiqlashi mumkin. Xato yozuvni `Davomat` bo'limida ⛔ bilan bekor qilish ham qoladi.
+
+Eslatma: Android ilovani yig'ishda `face_detection_tflite` uchun CMake kerak bo'ladi. Android Studio ->
+SDK Manager -> SDK Tools da `CMake` ni o'rnating. Veb brauzerda yuzni tekshirish ishlamaydi (faqat Android planshet).
+
 ### 7. Keyingi qadamlar
 
-- Supabase SQL Editor da `0005_features.sql` ni Run qiling, keyin ilovani qayta ishga tushiring.
+- Supabase SQL Editor da `0006_attendance_void.sql` va `0007_face_verification.sql` ni Run qiling,
+  keyin botni va ilovani qayta ishga tushiring.
 - `ai-chat` va `admin-users` Edge Function larini joylashtirib, `GEMINI_API_KEY`/
-  `OPENAI_API_KEY` secretlarini qo'ying (6.2, 6.5).
+  `OPENAI_API_KEY` secretlarini qo'ying (6.2, 6.5). Hisobotdagi AI xulosa uchun `ai-chat` ni yangilang.
 - `app/lib/support.dart` dagi aloqa ma'lumotlarini haqiqiy telefon/email bilan almashtiring.
 - Qolgan 2-bosqich ekranlari: dars jadvali, baholar, rag'bat/jarima, ticket, onlayn darslar.
 - Bot testini tugatib, Netlify'ga joylashtirish.
