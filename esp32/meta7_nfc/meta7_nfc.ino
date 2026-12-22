@@ -60,29 +60,52 @@ String readUid() {
 
 // Natija: "ok:in:ISM", "ok:out:ISM", "unknown" yoki "error"
 String sendScan(const String &uid) {
-  if (!ensureWifi()) return "error";
-
-  WiFiClientSecure client;
-  client.setInsecure();  // Arduino uchun tezkor sozlash. Ishlab chiqarishda ildiz sertifikatini qo'ying.
-
-  HTTPClient http;
   String url = String(SUPABASE_URL) + "/rest/v1/rpc/nfc_scan";
-  if (!http.begin(client, url)) return "error";
-
-  http.addHeader("Content-Type", "application/json");
-  http.addHeader("apikey", SUPABASE_ANON_KEY);
-  http.addHeader("Authorization", String("Bearer ") + SUPABASE_ANON_KEY);
-
   String body = String("{\"p_device_key\":\"") + DEVICE_KEY + "\",\"p_uid\":\"" + uid + "\"}";
-  int code = http.POST(body);
-  if (code < 0) {
-    Serial.print("Ulanish xatosi: ");
-    Serial.println(http.errorToString(code));
-    Serial.print("WiFi holati: ");
-    Serial.println(WiFi.status());
+
+  // Wi-Fi sifati past bo'lsa TLS uzilishi mumkin. 3 marta urinamiz.
+  int code = 0;
+  String raw = "";
+  for (int attempt = 1; attempt <= 3; attempt++) {
+    if (!ensureWifi()) {
+      Serial.println("WiFi ulanmagan, qayta urinish...");
+      WiFi.disconnect();
+      delay(1000);
+      continue;
+    }
+
+    WiFiClientSecure client;
+    client.setInsecure();  // Arduino uchun tezkor sozlash. Ishlab chiqarishda ildiz sertifikatini qo'ying.
+    client.setTimeout(15000);
+
+    HTTPClient http;
+    http.setTimeout(15000);
+    if (!http.begin(client, url)) {
+      Serial.println("HTTP boshlanmadi");
+      delay(800);
+      continue;
+    }
+
+    http.addHeader("Content-Type", "application/json");
+    http.addHeader("apikey", SUPABASE_ANON_KEY);
+    http.addHeader("Authorization", String("Bearer ") + SUPABASE_ANON_KEY);
+
+    code = http.POST(body);
+    if (code > 0) raw = http.getString();
+    http.end();
+
+    if (code > 0) break;
+
+    Serial.print("Urinish ");
+    Serial.print(attempt);
+    Serial.print("/3 xato: ");
+    Serial.print(http.errorToString(code));
+    Serial.print(" | WiFi holati: ");
+    Serial.print(WiFi.status());
+    Serial.print(" | signal: ");
+    Serial.println(WiFi.RSSI());
+    if (attempt < 3) delay(1000);
   }
-  String raw = http.getString();
-  http.end();
 
   Serial.print("HTTP ");
   Serial.print(code);
@@ -123,6 +146,8 @@ void setup() {
   if (ensureWifi()) {
     Serial.print("WiFi ulandi. IP: ");
     Serial.println(WiFi.localIP());
+    Serial.print("Signal (RSSI): ");
+    Serial.println(WiFi.RSSI());
     IPAddress serverIp;
     if (WiFi.hostByName("fnufoytsfvrklrqncdii.supabase.co", serverIp)) {
       Serial.print("Server IP: ");
