@@ -36,6 +36,13 @@ android {
             signingConfig = signingConfigs.getByName("debug")
         }
     }
+
+    // Release APK uchun lint tekshiruvi Gradle'da buzilib qolmoqda
+    // (camera_android_camerax). Shuning uchun o'chirildi.
+    lint {
+        checkReleaseBuilds = false
+        abortOnError = false
+    }
 }
 
 kotlin {
