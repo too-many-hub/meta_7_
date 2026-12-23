@@ -29,10 +29,29 @@ const char *URL_REST = "github.com/too-many-hub/meta_7_/releases/latest";
 MFRC522 rfid(SS_PIN, RST_PIN);
 bool done = false;
 
-// MIFARE Classic uchun standart kalitlar.
-const byte KEY_FF[6]   = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+// MIFARE Classic uchun NFC Forum kalitlari (telefon shular bilan o'qiydi).
 const byte KEY_MAD[6]  = {0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5};
 const byte KEY_NDEF[6] = {0xD3, 0xF7, 0xD3, 0xF7, 0xD3, 0xF7};
+
+// Breloklar turli kalitlar bilan yozilgan bo'ladi. Sektor ochish uchun
+// quyidagi kalitlarni navbat bilan uramiz (Key A va Key B).
+struct KeyEntry {
+  byte type;
+  byte bytes[6];
+  const char *name;
+};
+const KeyEntry KEYS[] = {
+  { MFRC522::PICC_CMD_MF_AUTH_KEY_B, {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF}, "Key B FF" },
+  { MFRC522::PICC_CMD_MF_AUTH_KEY_A, {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF}, "Key A FF" },
+  { MFRC522::PICC_CMD_MF_AUTH_KEY_A, {0xD3, 0xF7, 0xD3, 0xF7, 0xD3, 0xF7}, "Key A NDEF" },
+  { MFRC522::PICC_CMD_MF_AUTH_KEY_B, {0xD3, 0xF7, 0xD3, 0xF7, 0xD3, 0xF7}, "Key B NDEF" },
+  { MFRC522::PICC_CMD_MF_AUTH_KEY_A, {0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5}, "Key A MAD" },
+  { MFRC522::PICC_CMD_MF_AUTH_KEY_B, {0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5}, "Key B MAD" },
+  { MFRC522::PICC_CMD_MF_AUTH_KEY_A, {0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, "Key A 00" },
+  { MFRC522::PICC_CMD_MF_AUTH_KEY_B, {0x00, 0x00, 0x00, 0x00, 0x00, 0x00}, "Key B 00" },
+  { MFRC522::PICC_CMD_MF_AUTH_KEY_A, {0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC}, "Key A 123456789ABC" }
+};
+int lastKeyIdx = -1;
 
 // Sector Trailer: Key A (6) + Access Bits (3) + GPB (1) + Key B (6).
 const byte TRAILER_MAD[16] = {
@@ -180,6 +199,42 @@ byte madCrc8(const byte *data, size_t len) {
   return crc;
 }
 
+// Kalitlar ro'yxatini navbat bilan urinadi. Xato urinishdan keyin karta
+// jim qoladi, shuning uchun har urinishdan oldin qayta tanlaymiz.
+bool authAny(byte block) {
+  lastKeyIdx = -1;
+  for (size_t i = 0; i < sizeof(KEYS) / sizeof(KEYS[0]); i++) {
+    if (authBlock(block, KEYS[i].type, KEYS[i].bytes)) {
+      lastKeyIdx = (int)i;
+      return true;
+    }
+    if (!reselectCard()) return false;
+  }
+  return false;
+}
+
+// Trailerning access baytlari (6..8) kerakli formatdami?
+bool trailerAccessIs(byte trailerBlock, const byte *expected) {
+  byte rb[16];
+  if (!readBlock(trailerBlock, rb)) return false;
+  return memcmp(rb + 6, expected + 6, 3) == 0;
+}
+
+// Sektor traileri kerakli formatda emas bo'lsa, uni yozadi. Avval joriy
+// sessiya bilan, keyin kalitlar ro'yxati bilan (bo'sh kartada Key A = FF).
+bool ensureTrailer(byte first, const byte *trailer) {
+  if (trailerAccessIs(first + 3, trailer)) return true;
+  if (writeBlock(first + 3, trailer)) return true;
+  for (size_t i = 0; i < sizeof(KEYS) / sizeof(KEYS[0]); i++) {
+    if (!reselectCard()) return false;
+    if (authBlock(first, KEYS[i].type, KEYS[i].bytes) &&
+        writeBlock(first + 3, trailer)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 bool writeMifareClassic() {
   // 1) MAD (sektor 0): 1 va 2 sektorlar NDEF uchun (AID 03E1).
   byte mad[32];
@@ -201,24 +256,19 @@ bool writeMifareClassic() {
   size_t ndefSectors = total / 48;         // 1K uchun 2 ta sektor (1 va 2)
 
   // --- Sektor 0: MAD ---
-  if (!authBlock(1, MFRC522::PICC_CMD_MF_AUTH_KEY_B, KEY_FF)) {
-    // Key B = FF chiqmasa, bo'sh karta uchun Key A = FF ni urinamiz.
-    if (!reselectCard() || !authBlock(1, MFRC522::PICC_CMD_MF_AUTH_KEY_A, KEY_FF)) {
-      Serial.println("Sektor 0 kaliti mos emas.");
-      return false;
-    }
-  }
-  if (!writeBlock(1, mad) || !writeBlock(2, mad + 16)) {
-    Serial.println("MAD (sektor 0) yozilmadi.");
+  if (!authAny(1)) {
+    Serial.println("Sektor 0 kaliti mos emas (notanish kalit bilan qulflangan).");
     return false;
   }
-  if (!writeBlock(3, TRAILER_MAD)) {
-    // Bo'sh (zavod) kartada trailer faqat Key A bilan yoziladi.
-    if (!reselectCard() || !authBlock(1, MFRC522::PICC_CMD_MF_AUTH_KEY_A, KEY_FF) ||
-        !writeBlock(3, TRAILER_MAD)) {
-      Serial.println("Sektor 0 traileri yozilmadi.");
-      return false;
-    }
+  Serial.print("Sektor 0 ochildi: ");
+  Serial.println(KEYS[lastKeyIdx].name);
+  if (!writeBlock(1, mad) || !writeBlock(2, mad + 16)) {
+    Serial.println("MAD (sektor 0) yozilmadi (karta yozishga yopiq).");
+    return false;
+  }
+  if (!ensureTrailer(0, TRAILER_MAD)) {
+    Serial.println("Sektor 0 traileri yozilmadi (karta yozishga yopiq).");
+    return false;
   }
   rfid.PCD_StopCrypto1();
 
@@ -226,31 +276,31 @@ bool writeMifareClassic() {
   for (size_t s = 0; s < ndefSectors; s++) {
     byte sector = (byte)(1 + s);
     byte first = sector * 4;
-    // Key B = FF: bo'sh kartada ham, formatlangan kartada ham ishlaydi.
-    if (!authBlock(first, MFRC522::PICC_CMD_MF_AUTH_KEY_B, KEY_FF)) {
-      if (!reselectCard() || !authBlock(first, MFRC522::PICC_CMD_MF_AUTH_KEY_A, KEY_FF)) {
-        Serial.print("Sektor ");
-        Serial.print(sector);
-        Serial.println(" kaliti mos emas.");
-        return false;
-      }
+    if (!reselectCard() || !authAny(first)) {
+      Serial.print("Sektor ");
+      Serial.print(sector);
+      Serial.println(" kaliti mos emas (notanish kalit bilan qulflangan).");
+      return false;
     }
+    Serial.print("Sektor ");
+    Serial.print(sector);
+    Serial.print(" ochildi: ");
+    Serial.println(KEYS[lastKeyIdx].name);
     for (byte b = 0; b < 3; b++) {
       if (!writeBlock(first + b, stream + s * 48 + b * 16)) {
         Serial.print("Yozish xatosi, blok ");
         Serial.println(first + b);
+        Serial.println("Karta yozishga yopiq (read-only) bo'lishi mumkin.");
         return false;
       }
     }
-    if (!writeBlock(first + 3, TRAILER_NDEF)) {
-      // Bo'sh kartada trailer Key A bilan yoziladi.
-      if (!reselectCard() || !authBlock(first, MFRC522::PICC_CMD_MF_AUTH_KEY_A, KEY_FF) ||
-          !writeBlock(first + 3, TRAILER_NDEF)) {
-        Serial.print("Sektor ");
-        Serial.print(sector);
-        Serial.println(" traileri yozilmadi.");
-        return false;
-      }
+    // Eski NDEF traileri allaqachon to'g'ri bo'lsa, unga tegmaymiz:
+    // Key A = D3F7D3F7D3F7 telefonda o'qish uchun kerak.
+    if (!ensureTrailer(first, TRAILER_NDEF)) {
+      Serial.print("Sektor ");
+      Serial.print(sector);
+      Serial.println(" traileri yozilmadi (karta yozishga yopiq).");
+      return false;
     }
     rfid.PCD_StopCrypto1();
   }
