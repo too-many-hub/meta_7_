@@ -2,9 +2,6 @@ name: iOS unsigned IPA
 
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - '.github/workflows/ios.yml'
 
 jobs:
   build-ios:
@@ -22,7 +19,10 @@ jobs:
         run: flutter pub get
       - name: Build iOS (no codesign)
         working-directory: app
-        run: flutter build ios --release --no-codesign
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: flutter build ios --release --no-codesign --dart-define=SUPABASE_URL=$SUPABASE_URL --dart-define=SUPABASE_ANON_KEY=$SUPABASE_ANON_KEY
       - name: Package unsigned IPA
         working-directory: app
         run: |
