@@ -239,7 +239,7 @@ class _FaceKioskScreenState extends State<FaceKioskScreen> {
     String path,
   ) async {
     final prefs = await SharedPreferences.getInstance();
-    final key = "face_emb_v2_$path";
+    final key = "face_emb_v3_$path";
     final cached = prefs.getString(key);
     if (cached != null && cached.isNotEmpty) {
       try {
@@ -263,12 +263,15 @@ class _FaceKioskScreenState extends State<FaceKioskScreen> {
       bytes,
       mode: FaceDetectionMode.full,
     );
-    if (faces.length != 1) {
+    if (faces.isEmpty) {
       throw Exception(
-        "O'quvchining yuz rasmi noto'g'ri. Administrator rasmni yangilasin.",
+        "O'quvchining yuz rasmi noto'g'ri: rasmda yuz topilmadi. Administrator rasmni yangilasin.",
       );
     }
-    final embedding = await detector.getFaceEmbedding(faces.first, bytes);
+    final refFace = faces.reduce(
+      (a, b) => a.widthFraction >= b.widthFraction ? a : b,
+    );
+    final embedding = await detector.getFaceEmbedding(refFace, bytes);
     final raw = embedding.buffer.asUint8List(
       embedding.offsetInBytes,
       embedding.lengthInBytes,
@@ -280,14 +283,16 @@ class _FaceKioskScreenState extends State<FaceKioskScreen> {
   Future<_LiveCapture?> _captureLive(
     FaceDetector detector,
     CameraController camera,
-    DateTime? deadline,
-  ) async {
-    final end = DateTime.now().add(const Duration(seconds: 9));
+    DateTime? deadline, {
+    void Function(String note)? onDiag,
+  }) async {
+    final end = DateTime.now().add(const Duration(seconds: 6));
     var sawOpen = false;
     var sawClosed = false;
     var bestEye = -1.0;
     Uint8List? bestBytes;
     Face? bestFace;
+    var note = "yuz topilmadi";
 
     while (mounted &&
         DateTime.now().isBefore(end) &&
@@ -299,14 +304,19 @@ class _FaceKioskScreenState extends State<FaceKioskScreen> {
         bytes,
         mode: FaceDetectionMode.full,
       );
-      if (faces.length == 1) {
-        final f = faces.first;
+      if (faces.isNotEmpty) {
+        final f = faces.reduce(
+          (a, b) => a.widthFraction >= b.widthFraction ? a : b,
+        );
         final leftOpen = f.leftEyeOpenProbability;
         final rightOpen = f.rightEyeOpenProbability;
-        if (f.widthFraction >= 0.18 && leftOpen != null && rightOpen != null) {
-          final eye = (leftOpen + rightOpen) / 2;
-          if (eye >= 0.6) sawOpen = true;
-          if (eye <= 0.35) sawClosed = true;
+        final hasEye = leftOpen != null && rightOpen != null;
+        final eye = hasEye ? (leftOpen + rightOpen) / 2 : 1.0;
+        note = "yuzlar: ${faces.length}, kenglik: ${f.widthFraction.toStringAsFixed(2)}, "
+            "ko'z: ${hasEye ? eye.toStringAsFixed(2) : "yo'q"}";
+        if (f.widthFraction >= 0.10) {
+          if (!hasEye || eye >= 0.5) sawOpen = true;
+          if (hasEye && eye <= 0.45) sawClosed = true;
           if (eye > bestEye) {
             bestEye = eye;
             bestBytes = bytes;
@@ -318,6 +328,11 @@ class _FaceKioskScreenState extends State<FaceKioskScreen> {
         }
       }
       await Future.delayed(const Duration(milliseconds: 220));
+    }
+    onDiag?.call(note);
+    // Ko'z yumib-ochish aniqlanmasa ham, ochiq ko'zli kadr bo'lsa solishtiramiz.
+    if (bestFace != null && bestBytes != null && sawOpen) {
+      return _LiveCapture(bestFace, bestBytes);
     }
     return null;
   }
@@ -355,21 +370,29 @@ class _FaceKioskScreenState extends State<FaceKioskScreen> {
       _status = "$name — kameraga qarang va ko'zingizni bir marta yumib-oching.";
     });
     var retry = false;
+    var diag = "";
     try {
       final reference = await _referenceEmbedding(detector, photoPath);
       if (reference == null) throw Exception("Rasm o'qilmadi");
-      final capture = await _captureLive(detector, camera, _deadline);
+      final capture = await _captureLive(
+        detector,
+        camera,
+        _deadline,
+        onDiag: (n) => diag = n,
+      );
       if (capture == null) {
         if (!mounted) return;
         setState(() {
           _verifying = false;
-          _status = "Yuz ko'rinmadi. Kameraga to'g'ri qarang va ko'zingizni yumib-oching.";
+          _status = "Yuz ko'rinmadi. Kameraga to'g'ri qarang va ko'zingizni yumib-oching."
+              "${diag.isEmpty ? "" : " ($diag)"}";
           _autoRetryAt = DateTime.now().add(const Duration(seconds: 1));
         });
         return;
       }
       final live = await detector.getFaceEmbedding(capture.face, capture.bytes);
       final similarity = FaceDetector.compareFaces(reference, live);
+      final score = similarity.toStringAsFixed(2);
       final res = await Supabase.instance.client.rpc(
         "verify_attendance",
         params: {
@@ -396,7 +419,8 @@ class _FaceKioskScreenState extends State<FaceKioskScreen> {
         final left = int.tryParse((map["attempts_left"] ?? 1).toString()) ?? 1;
         setState(() {
           _verifying = false;
-          _status = "❌ Yuz mos kelmadi. Qayta urinib ko'ring ($left urinish qoldi).";
+          _status = "❌ Yuz mos kelmadi (o'xshashlik: $score, kerak $_threshold). "
+              "Qayta urinib ko'ring ($left urinish qoldi).";
           _autoRetryAt = DateTime.now().add(const Duration(seconds: 1));
         });
         return;
@@ -408,7 +432,8 @@ class _FaceKioskScreenState extends State<FaceKioskScreen> {
           _deadline = null;
           _autoRetryAt = null;
           _resultOk = false;
-          _status = "⛔ $name — shaxs tasdiqlanmadi. Yozuv avtomatik bekor qilindi.";
+          _status = "⛔ $name — shaxs tasdiqlanmadi (o'xshashlik: $score). "
+              "Yozuv avtomatik bekor qilindi.";
         });
         return;
       }
