@@ -1,0 +1,57 @@
+name: Release (APK + Windows + iOS)
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Reliz tegi (masalan v1.0)'
+        required: true
+        default: 'v1.0'
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Oxirgi yig'ilgan fayllarni olish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -e
+          mkdir -p out
+          for row in "android.yml android-apk android" "windows.yml windows-exe windows" "ios.yml ios-unsigned-ipa ios"; do
+            set -- $row
+            wf="$1"; art="$2"; dir="$3"
+            id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow "$wf" --status success --limit 1 --json databaseId --jq '.[0].databaseId')
+            echo "$wf: run $id"
+            gh run download "$id" --repo "$GITHUB_REPOSITORY" -n "$art" -D "out/$dir"
+          done
+          cp "$(find out/android -name '*.apk' | head -1)" out/meta7-android.apk
+          cp "$(find out/windows -name '*.zip' | head -1)" out/meta7-windows.zip
+          cp "$(find out/ios -name '*.ipa' | head -1)" out/meta7-ios-unsigned.ipa
+          ls -lh out/meta7-*
+      - name: Release yaratish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag }}
+        run: |
+          set -e
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" out/meta7-android.apk out/meta7-windows.zip out/meta7-ios-unsigned.ipa --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            gh release create "$TAG" out/meta7-android.apk out/meta7-windows.zip out/meta7-ios-unsigned.ipa --title "meta_7_ ilovasi $TAG" --latest --repo "$GITHUB_REPOSITORY" --notes '## meta_7_ ilovasi
+
+- **Android:** meta7-android.apk — telefonga yuklab o''rnatasiz.
+- **Windows:** meta7-windows.zip — yuklab, arxivdan chiqarib meta7.exe ni ishga tushirasiz.
+- **iOS:** meta7-ios-unsigned.ipa — imzosiz, oddiy iPhone ga o''rnatib bo''lmaydi.
+- **Web:** https://too-many-hub.github.io/meta_7_/
+
+Barcha versiyalar bir joyda. NFC brelokdagi havola shu sahifaga olib keladi.'
+          fi
