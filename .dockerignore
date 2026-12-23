@@ -1,0 +1,11 @@
+.git
+.github
+app
+docs
+esp32
+supabase
+tools
+bot/.venv
+bot/.env
+bot/__pycache__
+*.md
