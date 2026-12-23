@@ -40,7 +40,7 @@ String uidString() {
 bool eraseOld() {
   byte zero[4] = {0, 0, 0, 0};
   for (byte page = 4; page < 40; page++) {
-    MFRC522::StatusCode st = rfid.MIFARE_Ultralight_Write(page, zero);
+    MFRC522::StatusCode st = rfid.MIFARE_Ultralight_Write(page, zero, 4);
     if (st != MFRC522::STATUS_OK) {
       Serial.print("Tozalash xatosi, sahifa ");
       Serial.print(page);
@@ -85,7 +85,7 @@ bool writeUrl() {
 
   for (size_t off = 0; off < len; off += 4) {
     byte page = 4 + off / 4;          // NTAG da foydalanuvchi xotirasi 4-sahifadan boshlanadi
-    MFRC522::StatusCode st = rfid.MIFARE_Ultralight_Write(page, buf + off);
+    MFRC522::StatusCode st = rfid.MIFARE_Ultralight_Write(page, buf + off, 4);
     if (st != MFRC522::STATUS_OK) {
       Serial.print("Yozish xatosi, sahifa ");
       Serial.print(page);
@@ -96,12 +96,12 @@ bool writeUrl() {
     delay(10);
   }
 
-  // Qayta o'qib tekshiramiz.
+  // Qayta o'qib tekshiramiz (Ultralight uchun o'qish MIFARE_Read orqali bo'ladi).
   byte rb[18];
   for (size_t off = 0; off < len; off += 4) {
     byte page = 4 + off / 4;
     byte sz = sizeof(rb);
-    MFRC522::StatusCode st = rfid.MIFARE_Ultralight_Read(page, rb, &sz);
+    MFRC522::StatusCode st = rfid.MIFARE_Read(page, rb, &sz);
     if (st != MFRC522::STATUS_OK || memcmp(rb, buf + off, 4) != 0) {
       Serial.print("Tekshirish xatosi, sahifa ");
       Serial.println(page);
