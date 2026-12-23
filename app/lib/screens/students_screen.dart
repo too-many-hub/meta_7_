@@ -551,7 +551,11 @@ class _StudentFormDialogState extends State<_StudentFormDialog> {
         await c.from("students").update(payload).eq("id", studentId);
       }
       if (_photoBytes != null) {
-        final path = "${widget.centerId}/$studentId.jpg";
+        final oldPath = _existingPhotoPath ?? "";
+        // Har yangi rasm yangi nom bilan saqlanadi, shunda kiosk eski rasm
+        // keshi bilan qolib ketmaydi.
+        final path = "${widget.centerId}/${studentId}_"
+            "${DateTime.now().millisecondsSinceEpoch}.jpg";
         await c.storage.from("student-faces").uploadBinary(
               path,
               _photoBytes!,
@@ -561,6 +565,13 @@ class _StudentFormDialogState extends State<_StudentFormDialog> {
               ),
             );
         await c.from("students").update({"face_photo_path": path}).eq("id", studentId);
+        if (oldPath.isNotEmpty && oldPath != path) {
+          try {
+            await c.storage.from("student-faces").remove([oldPath]);
+          } catch (_) {
+            // Eski rasm o'chmasa ham yangi rasm saqlanadi.
+          }
+        }
       }
       await c.from("group_students").delete().eq("student_id", studentId);
       if (_selectedGroups.isNotEmpty) {
